@@ -112,7 +112,7 @@ function AuthPortal({ initialTab = 'login' }) {
       setSuccessMsg(
         typeof response === 'string'
           ? response
-          : 'Registration successful! You may now sign in with your credentials.'
+          : (response?.message || 'Registration successful! You may now sign in with your credentials.')
       );
       // Pre-fill login input with registered username/email
       setLoginPrincipal(regUsername.trim());
@@ -123,26 +123,14 @@ function AuthPortal({ initialTab = 'login' }) {
         setSearchParams({ tab: 'login' });
       }, 1200);
     } catch (err) {
-      // Fallback for standalone frontend development if backend is not running
-      if (err.message && err.message.includes('Network error')) {
-        setSuccessMsg(
-          'Registered in local dev mode! Swapping to Login tab...'
-        );
-        setLoginPrincipal(regUsername.trim());
-        setTimeout(() => {
-          setActiveTab('login');
-          setSearchParams({ tab: 'login' });
-        }, 1200);
-      } else {
-        setErrorMsg(err.message || 'Registration failed. Please try again.');
-      }
+      setErrorMsg(err.message || 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   // ──────────────────────────────────────────────────────────────────────────
-  // Login Handler: POST /api/auth/login
+  // Login Handler: POST /api/auth/login via AuthContext
   // ──────────────────────────────────────────────────────────────────────────
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
@@ -156,46 +144,15 @@ function AuthPortal({ initialTab = 'login' }) {
 
     setLoading(true);
 
-    const payload = {
-      principal: loginPrincipal.trim(),
-      password: loginPassword,
-    };
-
     try {
-      // Call backend POST /api/auth/login
-      const response = await api.post('/auth/login', payload);
-
-      const userRole = response.role || ROLES.PATIENT;
-      const userData = {
-        id: response.userId || `usr-${Date.now()}`,
-        name: response.username || loginPrincipal.trim(),
-        email: response.email || (loginPrincipal.includes('@') ? loginPrincipal.trim() : `${loginPrincipal.trim()}@aura.med`),
-      };
-
-      login(userData, userRole, response.token);
-      navigateByRole(userRole);
-    } catch (err) {
-      // If backend network error in local development mode, provide safe dev login fallback
-      if (err.message && err.message.includes('Network error')) {
-        let inferredRole = ROLES.PATIENT;
-        if (loginPrincipal.toLowerCase().includes('hospital') || loginPrincipal.toLowerCase().includes('admin')) {
-          inferredRole = ROLES.HOSPITAL_ADMIN;
-        } else if (loginPrincipal.toLowerCase().includes('supply')) {
-          inferredRole = ROLES.SUPPLY_ADMIN;
-        }
-
-        login(
-          {
-            id: `dev-${Date.now()}`,
-            name: loginPrincipal.trim(),
-            email: loginPrincipal.includes('@') ? loginPrincipal.trim() : `${loginPrincipal.trim()}@aura.med`,
-          },
-          inferredRole
-        );
-        navigateByRole(inferredRole);
+      const res = await login(loginPrincipal.trim(), loginPassword);
+      if (res.success) {
+        navigateByRole(res.role);
       } else {
-        setErrorMsg(err.message || 'Invalid credentials. Please verify and try again.');
+        setErrorMsg(res.error || 'Invalid credentials. Please verify and try again.');
       }
+    } catch (err) {
+      setErrorMsg(err.message || 'Invalid credentials. Please verify and try again.');
     } finally {
       setLoading(false);
     }

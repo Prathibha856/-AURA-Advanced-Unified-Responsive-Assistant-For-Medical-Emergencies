@@ -48,8 +48,10 @@ function PatientDashboard() {
     year: 'numeric'
   });
 
-  const patientName = user?.name || 'Sarah Jenkins';
-  const patientEmail = user?.email || 'sarah.j@aura.med';
+  // Use username as display name — auth context stores { id, username, email, role }.
+  // There is no .name field; user?.username is always populated after login.
+  const patientName = user?.username || user?.name || 'User';
+  const patientEmail = user?.email || '';
   const userInitial = patientName.charAt(0).toUpperCase();
 
   useEffect(() => {

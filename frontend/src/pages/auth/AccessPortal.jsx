@@ -59,7 +59,7 @@ function AccessPortal() {
   return (
     <div className="min-h-[85vh] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 bg-slate-50">
       <div className="max-w-4xl mx-auto w-full space-y-10">
-        
+
         {/* HEADER SECTION */}
         <div className="text-center space-y-3">
           {/* Logo Identity */}

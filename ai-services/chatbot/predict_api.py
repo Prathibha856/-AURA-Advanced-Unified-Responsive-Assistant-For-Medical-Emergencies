@@ -28,9 +28,18 @@ app = FastAPI(
     version="3.1.0",
 )
 
+ALLOWED_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8082",
+    "http://127.0.0.1:8082",
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -68,4 +77,9 @@ def global_health():
 
 
 if __name__ == "__main__":
-    uvicorn.run("predict_api:app", host="0.0.0.0", port=8001, reload=True)
+    print("\n" + "=" * 60)
+    print("  AURA Disease Risk Prediction API Running!")
+    print("  Swagger UI: http://127.0.0.1:8001/docs")
+    print("  Root API:   http://127.0.0.1:8001/")
+    print("=" * 60 + "\n")
+    uvicorn.run("predict_api:app", host="127.0.0.1", port=8001, reload=True)
