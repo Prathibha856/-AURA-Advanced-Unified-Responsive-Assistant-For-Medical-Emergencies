@@ -5,8 +5,10 @@ FastAPI router for Module 1 — Blood & Nutritional Disorders.
 """
 import sys
 from pathlib import Path
+# pyrefly: ignore [missing-import]
 import numpy as np
 import pandas as pd
+# pyrefly: ignore [missing-import]
 import joblib
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field

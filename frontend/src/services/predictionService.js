@@ -1,114 +1,147 @@
-import api from './api';
+import api, { getStoredToken } from './api';
 import { MOCK_PREDICTION_HISTORY, MOCK_SYMPTOMS } from '../data/mockData';
 
 /**
- * Prediction Service — Centralized API Interface with Mock Fallbacks
- * Prepares clean integration points for Java Spring Boot prediction endpoints.
+ * Prediction Service — Centralized API Interface
+ * Integrates with AURA FastAPI ML Disease Prediction Service (Port 8001)
+ * via the secure Java Spring Boot backend proxy (Port 8082).
  */
 
 export const predictionService = {
   /**
-   * Fetch clinical symptom master list
+   * Check connection to the Disease Prediction backend via Spring Boot proxy
+   */
+  async checkApiHealth() {
+    try {
+      const response = await api.get('/predict/health');
+      return response;
+    } catch (err) {
+      console.warn('Prediction API health check failed:', err);
+      throw err;
+    }
+  },
+
+  /**
+   * Unified Disease Risk Prediction API
+   * Endpoint: POST /api/predict (React -> Spring Boot -> FastAPI)
+   *
+   * @param {string} disease - Model identifier (e.g. 'diabetes_pima', 'heart')
+   * @param {Object} inputs - Key-value map of clinical parameters
+   * @returns {Promise<Object>} Backend model response { disease, model, prediction, class_index, risk_percentage, class_probabilities, disclaimer }
+   */
+  async predict(disease, inputs) {
+    return await api.post('/predict', { disease, inputs });
+  },
+
+  /**
+   * Unified Multi-Model Health Risk Analysis
+   * 1. Makes a POST request to http://localhost:8082/api/predict/analyze-all
+   * 2. Attaches JWT token to headers: Authorization: Bearer <token>
+   * 3. Reads token from localStorage.getItem('token') (with fallback cleanups)
+   * 4. Enforces Content-Type: application/json
+   *
+   * @param {Object} payload - Mixed clinical parameters & symptoms
+   * @returns {Promise<Object>} Ranked results { status, analyzed_models, results: [...] }
+   */
+  async analyzeAll(payload) {
+    // 1. Resolve token from storage with robust sanitization
+    let token = getStoredToken();
+    if (!token) {
+      // Direct fallback lookup across common storage keys
+      token = localStorage.getItem('token') 
+           || localStorage.getItem('aura_token') 
+           || sessionStorage.getItem('aura_auth_token');
+      if (token) {
+        token = token.trim();
+        if (token.startsWith('"') && token.endsWith('"')) {
+          token = token.slice(1, -1).trim();
+        }
+        if (token.toLowerCase().startsWith('bearer ')) {
+          token = token.slice(7).trim();
+        }
+      }
+    }
+
+    if (!token) {
+      const err = new Error('Authentication Required: No valid JWT token found. Please sign in to run the triage assessment.');
+      err.status = 401;
+      throw err;
+    }
+
+    const headers = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'Authorization': `Bearer ${token}`,
+    };
+
+    const targetUrl = 'http://localhost:8082/api/predict/analyze-all';
+
+    try {
+      const response = await fetch(targetUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+      let data = null;
+      const contentType = response.headers.get('content-type');
+      if (contentType && contentType.includes('application/json')) {
+        data = await response.json();
+      } else {
+        data = await response.text();
+      }
+
+      if (!response.ok) {
+        const err = new Error((data && data.message) || response.statusText || 'Analysis request failed');
+        err.status = response.status;
+        err.data = data;
+        throw err;
+      }
+
+      return data;
+    } catch (err) {
+      // Windows IPv6 fallback: if 'localhost' throws 'Failed to fetch', retry via 127.0.0.1
+      if (err.message && err.message.includes('Failed to fetch')) {
+        try {
+          const fallbackRes = await fetch('http://127.0.0.1:8082/api/predict/analyze-all', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload),
+          });
+
+          if (fallbackRes.ok) {
+            return await fallbackRes.json();
+          }
+        } catch {
+          // If fallback fails, rethrow the original error
+        }
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * Backwards-compatible Diabetes Risk Prediction
+   */
+  async predictDiabetesPima(payload) {
+    return await this.predict('diabetes_pima', payload);
+  },
+
+  /**
+   * Backwards-compatible Heart Disease Risk Prediction
+   */
+  async predictHeart(payload) {
+    return await this.predict('heart', payload);
+  },
+
+  /**
+   * Fetch clinical symptom master list for triage reference
    */
   async getSymptoms() {
     try {
       return await api.get('/symptoms');
     } catch {
-      // Fallback to frontend mock dataset
       return MOCK_SYMPTOMS;
-    }
-  },
-
-  /**
-   * Analyze selected symptoms and return ML prediction report
-   * @param {Object} payload - { symptoms: Array, ageRange, sex, duration, severity }
-   */
-  async analyzeSymptoms(payload) {
-    try {
-      return await api.post('/predictions/analyze', payload);
-    } catch {
-      // Create a mock prediction result dynamically based on submitted symptoms
-      const selectedNames = payload.symptoms || [];
-      const newId = `PRED-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-      const now = new Date();
-
-      let condition = 'Acute Viral Upper Respiratory Infection';
-      let riskLevel = 'Low Attention';
-      let urgencyColor = 'blue';
-      let confidence = 87;
-
-      if (selectedNames.some(s => s.toLowerCase().includes('chest') || s.toLowerCase().includes('breath'))) {
-        condition = 'Acute Respiratory Distress Pattern';
-        riskLevel = 'High Attention';
-        urgencyColor = 'red';
-        confidence = 91;
-      } else if (selectedNames.some(s => s.toLowerCase().includes('headache') || s.toLowerCase().includes('dizziness'))) {
-        condition = 'Neurological Tension / Migraine Syndrome';
-        riskLevel = 'Moderate Attention';
-        urgencyColor = 'amber';
-        confidence = 81;
-      } else if (selectedNames.some(s => s.toLowerCase().includes('nausea') || s.toLowerCase().includes('cramps') || s.toLowerCase().includes('diarrhea'))) {
-        condition = 'Gastrointestinal Inflammation';
-        riskLevel = 'Moderate Attention';
-        urgencyColor = 'amber';
-        confidence = 84;
-      }
-
-      const result = {
-        id: newId,
-        date: now.toISOString().split('T')[0],
-        time: now.toTimeString().slice(0, 5),
-        predictedCondition: condition,
-        confidence,
-        riskLevel,
-        urgencyColor,
-        symptomsCount: selectedNames.length,
-        symptoms: selectedNames,
-        demographics: {
-          ageRange: payload.ageRange || 'Not specified',
-          sex: payload.sex || 'Not specified',
-          duration: payload.duration || 'Not specified',
-          severity: payload.severity || 'Moderate',
-        },
-        description: `Clinical pattern analysis indicates high alignment with ${condition}. Recommended self-monitoring and clinical follow-up as necessary.`,
-        precautions: [
-          'Stay adequately hydrated and ensure rest.',
-          'Monitor body temperature and symptom progression twice daily.',
-          'Keep a record of any new or worsening symptoms.'
-        ],
-        recommendedActions: riskLevel === 'High Attention' 
-          ? ['Seek immediate urgent medical evaluation.', 'Do not drive if feeling dizzy or faint.', 'Have emergency contacts notified.']
-          : ['Monitor symptoms for 48 hours.', 'Schedule primary care consultation if symptoms persist.', 'Maintain rest and adequate fluid intake.']
-      };
-
-      // Store in session storage for local persistence during demo
-      try {
-        const stored = JSON.parse(sessionStorage.getItem('aura_mock_predictions') || '[]');
-        sessionStorage.setItem('aura_mock_predictions', JSON.stringify([result, ...stored]));
-      } catch {
-        // Ignore storage errors
-      }
-
-      return result;
-    }
-  },
-
-  /**
-   * Fetch prediction report by ID
-   */
-  async getPredictionById(id) {
-    try {
-      return await api.get(`/predictions/${id}`);
-    } catch {
-      // Check session storage first
-      try {
-        const stored = JSON.parse(sessionStorage.getItem('aura_mock_predictions') || '[]');
-        const found = stored.find(p => p.id === id);
-        if (found) return found;
-      } catch {
-        // Fallback to mock history
-      }
-      return MOCK_PREDICTION_HISTORY.find(p => p.id === id) || MOCK_PREDICTION_HISTORY[0];
     }
   },
 
@@ -119,17 +152,9 @@ export const predictionService = {
     try {
       return await api.get('/predictions/history');
     } catch {
-      try {
-        const stored = JSON.parse(sessionStorage.getItem('aura_mock_predictions') || '[]');
-        // Combine stored session predictions with baseline mock history
-        const existingIds = new Set(stored.map(s => s.id));
-        const combined = [...stored, ...MOCK_PREDICTION_HISTORY.filter(m => !existingIds.has(m.id))];
-        return combined;
-      } catch {
-        return MOCK_PREDICTION_HISTORY;
-      }
+      return MOCK_PREDICTION_HISTORY;
     }
-  }
+  },
 };
 
 export default predictionService;

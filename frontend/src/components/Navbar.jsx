@@ -32,9 +32,44 @@ function Navbar() {
     : Boolean(localStorage.getItem('token'));
   const activeRole = (getUserRole && getUserRole()) || localStorage.getItem('role');
 
-  // Requirement: If no role (not logged in), hide Navbar entirely
+  // If not logged in, show clean public header with Disease Prediction access
   if (!authed || !activeRole) {
-    return null;
+    return (
+      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-18">
+            <Link to="/" className="flex items-center gap-3 group">
+              <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-600/30 group-hover:scale-105 transition-transform">
+                <Heart className="w-6 h-6 fill-white/20" />
+              </div>
+              <span className="text-2xl font-black text-blue-600 tracking-tight">AURA</span>
+            </Link>
+
+            <nav className="flex items-center gap-2">
+              <Link
+                to="/predict"
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                  location.pathname === '/predict'
+                    ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
+                    : 'text-slate-600 hover:text-blue-600 hover:bg-slate-100'
+                }`}
+              >
+                <Activity size={15} />
+                <span>Disease Prediction</span>
+              </Link>
+
+              <Link
+                to="/access"
+                className="flex items-center gap-1.5 bg-slate-900 text-white hover:bg-blue-700 text-xs font-bold px-4 py-2 rounded-xl transition-colors"
+              >
+                <User size={14} />
+                <span>Sign In</span>
+              </Link>
+            </nav>
+          </div>
+        </div>
+      </header>
+    );
   }
 
   const handleLogout = () => {

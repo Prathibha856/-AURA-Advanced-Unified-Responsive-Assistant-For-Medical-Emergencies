@@ -130,9 +130,7 @@ function App() {
           <Route
             path="/predict"
             element={
-              <ProtectedRoute allowedRoles={[ROLES.PATIENT, ROLES.HOSPITAL_ADMIN]}>
-                <AppLayout><Predict /></AppLayout>
-              </ProtectedRoute>
+              <AppLayout><Predict /></AppLayout>
             }
           />
           <Route

@@ -45,7 +45,7 @@ public class Config {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
                         // Public endpoints — no token required
-                        .requestMatchers("/api/auth/**", "/", "/api/system/status").permitAll()
+                        .requestMatchers("/api/auth/**", "/", "/api/system/status", "/api/predict/health").permitAll()
 
                         // Lock down hospital modification routes to admins only
                         .requestMatchers(HttpMethod.POST, "/api/hospitals/**").hasAuthority("HOSPITAL_ADMIN")
