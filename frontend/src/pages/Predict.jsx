@@ -1,994 +1,638 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import predictionService from '../services/predictionService';
-import { SYMPTOM_CATEGORIES } from '../data/mockData';
 import {
   Activity,
-  Search,
-  Check,
-  X,
-  Sparkles,
-  ShieldAlert,
-  Sliders,
-  ChevronRight,
-  Info,
-  Clock,
-  User,
-  HeartPulse,
-  RotateCcw,
-  ArrowRight,
-  Loader2,
-  AlertCircle,
-  CheckCircle2,
-  HelpCircle,
-  FlaskConical,
   Heart,
-  Droplet
+  Droplet,
+  Sparkles,
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  RotateCcw,
+  Loader2,
+  ShieldAlert,
+  Stethoscope,
+  ChevronRight,
+  FlaskConical,
+  User,
+  Thermometer,
+  FileText,
+  ArrowRight,
 } from 'lucide-react';
 
-function Predict() {
-  const navigate = useNavigate();
+const INITIAL_FORM = {
+  // Demographics
+  age: 52,
+  gender: '1', // 1: Male, 0: Female
+  bmi: 28.4,
 
-  // Mode: 'diabetes' (Real ML), 'heart' (Real ML), 'symptoms' (General Triage)
-  const [assessmentType, setAssessmentType] = useState('diabetes');
+  // Labs
+  glucose: 145,
+  hemoglobin: 13.2,
+  tt4: 110,
+  triglycerides: 180,
+  heartRate: 78,
+  bloodPressure: 135,
 
-  // Backend connection status
-  const [apiConnected, setApiConnected] = useState(null);
-  const [checkingApi, setCheckingApi] = useState(true);
+  // Symptoms
+  fatigue: false,
+  paleSkin: false,
+  frequentUrination: true,
+  swelling: false,
+};
 
-  // General Symptoms State
-  const [symptomsList, setSymptomsList] = useState([]);
-  const [loadingSymptoms, setLoadingSymptoms] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [selectedSymptoms, setSelectedSymptoms] = useState([]);
-  const [ageRange, setAgeRange] = useState('18-30');
-  const [biologicalSex, setBiologicalSex] = useState('Female');
-  const [duration, setDuration] = useState('1-3 days');
-  const [severity, setSeverity] = useState('Moderate');
+const SAMPLE_HEALTHY = {
+  age: 32,
+  gender: '0',
+  bmi: 22.1,
+  glucose: 88,
+  hemoglobin: 14.1,
+  tt4: 105,
+  triglycerides: 120,
+  heartRate: 68,
+  bloodPressure: 118,
+  fatigue: false,
+  paleSkin: false,
+  frequentUrination: false,
+  swelling: false,
+};
 
-  // Real ML: Diabetes (Pima) Form State
-  const [diabetesForm, setDiabetesForm] = useState({
-    Pregnancies: 1,
-    Glucose: 120,
-    BloodPressure: 70,
-    SkinThickness: 20,
-    Insulin: 79,
-    BMI: 25.5,
-    DiabetesPedigreeFunction: 0.35,
-    Age: 33,
-  });
+const SAMPLE_ELEVATED = {
+  age: 58,
+  gender: '1',
+  bmi: 33.2,
+  glucose: 195,
+  hemoglobin: 11.5,
+  tt4: 65,
+  triglycerides: 245,
+  heartRate: 92,
+  bloodPressure: 155,
+  fatigue: true,
+  paleSkin: true,
+  frequentUrination: true,
+  swelling: true,
+};
 
-  // Real ML: Heart Disease Form State
-  const [heartForm, setHeartForm] = useState({
-    age: 55,
-    sex: 1, // 1 = Male, 0 = Female
-    trestbps: 130,
-    chol: 240,
-    fbs: 0, // 0 = False, 1 = True
-    restecg: 1, // 0 = Normal, 1 = ST-T wave, 2 = LVH
-    thalach: 150,
-  });
+function formatDiseaseName(id) {
+  const titles = {
+    ckd: 'Chronic Kidney Disease',
+    diabetes_pima: 'Type 2 Diabetes',
+    diabetes_brfss: 'Diabetes Assessment (Population Cohort)',
+    heart: 'Cardiovascular Heart Disease',
+    thyroid: 'Thyroid Dysfunction',
+    liver: 'Liver Disease',
+    vitamin_deficiency: 'Nutritional & Vitamin Deficiency',
+    anemia_kaggle: 'Anemia Risk (Demographic Model)',
+    anemia_mendeley: 'Anemia Risk (Clinical Cohort)',
+  };
+  return titles[id] || id.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
-  // Loading, Errors, and Result State
+function getRiskCategory(percentage) {
+  if (percentage >= 70) {
+    return {
+      label: 'High Risk',
+      badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+      barClass: 'bg-rose-500',
+      textClass: 'text-rose-600',
+      borderClass: 'border-rose-200',
+      icon: AlertTriangle,
+    };
+  }
+  if (percentage >= 40) {
+    return {
+      label: 'Moderate Risk',
+      badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+      barClass: 'bg-amber-500',
+      textClass: 'text-amber-600',
+      borderClass: 'border-amber-200',
+      icon: AlertCircle,
+    };
+  }
+  return {
+    label: 'Low Risk',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    barClass: 'bg-emerald-500',
+    textClass: 'text-emerald-600',
+    borderClass: 'border-emerald-200',
+    icon: CheckCircle2,
+  };
+}
+
+export default function Predict() {
+  const [formData, setFormData] = useState(INITIAL_FORM);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [validationError, setValidationError] = useState('');
   const [serverError, setServerError] = useState('');
-  const [realResult, setRealResult] = useState(null);
+  const [analysisResult, setAnalysisResult] = useState(null);
 
-  // Check API Health on Mount
-  useEffect(() => {
-    async function checkHealth() {
-      try {
-        setCheckingApi(true);
-        const res = await predictionService.checkApiHealth();
-        if (res && res.status === 'UP') {
-          setApiConnected(true);
-        } else {
-          setApiConnected(false);
-        }
-      } catch {
-        setApiConnected(false);
-      } finally {
-        setCheckingApi(false);
-      }
-    }
-    checkHealth();
-  }, []);
-
-  // Fetch symptom master list for symptoms tab
-  useEffect(() => {
-    async function fetchSymptoms() {
-      try {
-        const data = await predictionService.getSymptoms();
-        setSymptomsList(data);
-      } catch (err) {
-        console.error('Failed to load symptoms list', err);
-      } finally {
-        setLoadingSymptoms(false);
-      }
-    }
-    fetchSymptoms();
-  }, []);
-
-  // Toggle Symptom
-  const toggleSymptom = (symptomName) => {
-    if (selectedSymptoms.includes(symptomName)) {
-      setSelectedSymptoms(selectedSymptoms.filter((s) => s !== symptomName));
-    } else {
-      setSelectedSymptoms([...selectedSymptoms, symptomName]);
-    }
-  };
-
-  const handleClearAll = () => {
-    setSelectedSymptoms([]);
-  };
-
-  const filteredSymptoms = symptomsList.filter((s) => {
-    const matchesQuery =
-      s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.category.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = selectedCategory === 'All' || s.category === selectedCategory;
-    return matchesQuery && matchesCategory;
-  });
-
-  // Quick Preset Handlers
-  const handleLoadDiabetesPreset = (presetType) => {
-    setValidationError('');
+  const handleNumberChange = (field, val) => {
+    setFormData((prev) => ({ ...prev, [field]: val === '' ? '' : Number(val) }));
     setServerError('');
-    setRealResult(null);
-    if (presetType === 'low-risk') {
-      setDiabetesForm({
-        Pregnancies: 1,
-        Glucose: 85,
-        BloodPressure: 66,
-        SkinThickness: 20,
-        Insulin: 60,
-        BMI: 22.5,
-        DiabetesPedigreeFunction: 0.25,
-        Age: 24,
-      });
-    } else {
-      setDiabetesForm({
-        Pregnancies: 6,
-        Glucose: 185,
-        BloodPressure: 85,
-        SkinThickness: 35,
-        Insulin: 200,
-        BMI: 38.0,
-        DiabetesPedigreeFunction: 0.85,
-        Age: 55,
-      });
-    }
   };
 
-  const handleLoadHeartPreset = (presetType) => {
-    setValidationError('');
+  const handleCheckboxChange = (field) => {
+    setFormData((prev) => ({ ...prev, [field]: !prev[field] }));
     setServerError('');
-    setRealResult(null);
-    if (presetType === 'low-risk') {
-      setHeartForm({
-        age: 42,
-        sex: 0,
-        trestbps: 110,
-        chol: 180,
-        fbs: 0,
-        restecg: 0,
-        thalach: 175,
-      });
-    } else {
-      setHeartForm({
-        age: 62,
-        sex: 1,
-        trestbps: 155,
-        chol: 290,
-        fbs: 1,
-        restecg: 1,
-        thalach: 120,
-      });
-    }
   };
 
-  // Submit Real ML Prediction
-  const handleSubmitPrediction = async () => {
-    setValidationError('');
+  const handleReset = () => {
+    setFormData(INITIAL_FORM);
+    setAnalysisResult(null);
     setServerError('');
-    setRealResult(null);
+  };
 
-    // Validation
-    if (assessmentType === 'diabetes') {
-      if (
-        diabetesForm.Glucose === '' ||
-        diabetesForm.BloodPressure === '' ||
-        diabetesForm.BMI === '' ||
-        diabetesForm.Age === ''
-      ) {
-        setValidationError('Please fill in all clinical parameters for Diabetes Risk Assessment.');
-        return;
-      }
-      if (diabetesForm.Glucose < 30 || diabetesForm.Glucose > 400) {
-        setValidationError('Glucose must be between 30 and 400 mg/dL.');
-        return;
-      }
-      if (diabetesForm.BMI < 10 || diabetesForm.BMI > 70) {
-        setValidationError('BMI must be between 10.0 and 70.0.');
-        return;
-      }
-    } else if (assessmentType === 'heart') {
-      if (heartForm.age === '' || heartForm.trestbps === '' || heartForm.chol === '' || heartForm.thalach === '') {
-        setValidationError('Please fill in all clinical parameters for Heart Disease Risk Assessment.');
-        return;
-      }
-      if (heartForm.trestbps < 60 || heartForm.trestbps > 250) {
-        setValidationError('Resting Blood Pressure must be between 60 and 250 mm Hg.');
-        return;
-      }
-    } else if (assessmentType === 'symptoms') {
-      if (selectedSymptoms.length === 0) {
-        setValidationError('Please select at least one symptom from the library below.');
-        return;
-      }
-    }
-
+  const handleSubmit = async (e) => {
+    e.preventDefault();
     setIsSubmitting(true);
+    setServerError('');
+
+    // Prepare unified payload matching clinical feature aliases across all backend models
+    const payload = {
+      Age: Number(formData.age),
+      age: Number(formData.age),
+      sex: Number(formData.gender),
+      Gender: Number(formData.gender),
+      BMI: Number(formData.bmi),
+      bmi: Number(formData.bmi),
+
+      // Labs
+      Glucose: Number(formData.glucose),
+      glucose: Number(formData.glucose),
+      fbs: Number(formData.glucose) > 120 ? 1 : 0,
+      Hemoglobin: Number(formData.hemoglobin),
+      hemoglobin: Number(formData.hemoglobin),
+      hemo: Number(formData.hemoglobin),
+      TT4: Number(formData.tt4),
+      tt4: Number(formData.tt4),
+      chol: Number(formData.triglycerides),
+      cholesterol: Number(formData.triglycerides),
+      LBXTLG: Number(formData.triglycerides),
+      thalach: Number(formData.heartRate),
+      heartRate: Number(formData.heartRate),
+      trestbps: Number(formData.bloodPressure),
+      BloodPressure: Number(formData.bloodPressure),
+      bp: Number(formData.bloodPressure),
+
+      // Symptoms & Clinical surrogates
+      has_fatigue: formData.fatigue ? 1 : 0,
+      has_pale_skin: formData.paleSkin ? 1 : 0,
+      frequent_urination: formData.frequentUrination ? 1 : 0,
+      su: formData.frequentUrination ? 1 : 0,
+      swelling: formData.swelling ? 1 : 0,
+      ane: formData.paleSkin || formData.swelling ? 1 : 0,
+    };
 
     try {
-      if (assessmentType === 'diabetes') {
-        const result = await predictionService.predictDiabetesPima(diabetesForm);
-        setRealResult(result);
-      } else if (assessmentType === 'heart') {
-        const result = await predictionService.predictHeart(heartForm);
-        setRealResult(result);
-      } else if (assessmentType === 'symptoms') {
-        const result = await predictionService.analyzeSymptoms({
-          symptoms: selectedSymptoms,
-          ageRange,
-          sex: biologicalSex,
-          duration,
-          severity,
-        });
-        navigate(`/prediction/result/${result.id}`);
-      }
+      const response = await predictionService.analyzeAll(payload);
+      setAnalysisResult(response);
     } catch (err) {
-      console.error('Prediction API Error:', err);
-      setServerError(
-        err.message || 'Unable to connect to the AURA Disease Risk Prediction Service via backend.'
-      );
+      console.error('Analyze-all triage analysis failed:', err);
+      if (err.status === 401 || err.status === 403) {
+        setServerError('Authentication Required: Please sign in through the AURA Access Portal to run clinical risk assessments.');
+      } else if (err.status === 503) {
+        setServerError('AI Prediction Service Offline: The microservice is currently unreachable on port 8001.');
+      } else {
+        setServerError(err.message || 'An unexpected error occurred during multi-model clinical inference.');
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-8 pb-16 max-w-7xl mx-auto">
-      {/* ========================================================================= */}
-      {/* 1. HEADER & MEDICAL DISCLAIMER */}
-      {/* ========================================================================= */}
-      <section className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-lg relative overflow-hidden">
-        <div className="absolute top-0 right-0 -mt-10 -mr-10 w-72 h-72 bg-blue-500/20 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative space-y-4 max-w-4xl">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-2 bg-blue-500/20 border border-blue-400/30 px-3 py-1 rounded-full text-xs font-bold text-blue-300 uppercase tracking-wider">
-              <Activity size={14} className="text-blue-400" />
-              <span>AURA Machine Learning Clinical Risk Assessment</span>
-            </div>
-
-            {/* Live API Status Badge */}
-            <div
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                checkingApi
-                  ? 'bg-slate-700/60 text-slate-300'
-                  : apiConnected
-                  ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
-                  : 'bg-amber-500/20 border border-amber-400/40 text-amber-300'
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  checkingApi ? 'bg-slate-400' : apiConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
-                }`}
-              />
-              <span>
-                {checkingApi
-                  ? 'Checking AI Service...'
-                  : apiConnected
-                  ? 'AI Prediction Service Connected'
-                  : 'AI Prediction Service Offline'}
-              </span>
-            </div>
-          </div>
-
-          <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white">
-            AI Clinical Disease Risk Prediction
-          </h1>
-
-          <p className="text-slate-300 text-sm sm:text-base leading-relaxed font-medium">
-            Estimate clinical risk probabilities using trained anti-leakage Machine Learning ensembles (Soft Voting
-            RF + XGBoost + SVC) calibrated on standardized clinical datasets.
-          </p>
-
-          {/* Medical Disclaimer Banner */}
-          <div className="mt-4 bg-white/10 backdrop-blur-md border border-white/20 p-4 rounded-2xl flex items-start gap-3 text-xs text-blue-100">
-            <ShieldAlert size={20} className="text-amber-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <span className="font-extrabold text-amber-300 uppercase tracking-wider block">
-                Official Clinical Decision Support Disclaimer
-              </span>
-              <p className="leading-relaxed">
-                AURA statistical risk models are intended for triage and clinical decision support only. Predictions{' '}
-                <strong>DO NOT constitute a confirmed medical diagnosis</strong> or replace qualified clinical
-                evaluation. In an acute medical emergency, contact emergency medical services immediately.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ========================================================================= */}
-      {/* 2. ASSESSMENT MODEL TABS */}
-      {/* ========================================================================= */}
-      <div className="flex flex-wrap gap-3 bg-white p-2 rounded-2xl border border-slate-200/90 shadow-2xs">
-        <button
-          onClick={() => {
-            setAssessmentType('diabetes');
-            setRealResult(null);
-            setValidationError('');
-            setServerError('');
-          }}
-          className={`flex-1 min-w-[220px] py-3.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 transition-all cursor-pointer ${
-            assessmentType === 'diabetes'
-              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Droplet size={18} />
-          <span>Type 2 Diabetes Risk (Pima ML)</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setAssessmentType('heart');
-            setRealResult(null);
-            setValidationError('');
-            setServerError('');
-          }}
-          className={`flex-1 min-w-[220px] py-3.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 transition-all cursor-pointer ${
-            assessmentType === 'heart'
-              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Heart size={18} />
-          <span>Heart Disease Risk (Cleveland ML)</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setAssessmentType('symptoms');
-            setRealResult(null);
-            setValidationError('');
-            setServerError('');
-          }}
-          className={`flex-1 min-w-[220px] py-3.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 transition-all cursor-pointer ${
-            assessmentType === 'symptoms'
-              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Activity size={18} />
-          <span>General Symptom Review (Triage)</span>
-        </button>
-      </div>
-
-      {/* Error Banners */}
-      {validationError && (
-        <div className="bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-2xl flex items-center gap-3 text-sm">
-          <AlertCircle size={20} className="text-amber-600 shrink-0" />
-          <span className="font-semibold">{validationError}</span>
-        </div>
-      )}
-
-      {serverError && (
-        <div className="bg-red-50 border border-red-300 text-red-900 px-4 py-3 rounded-2xl flex items-center gap-3 text-sm">
-          <AlertCircle size={20} className="text-red-600 shrink-0" />
-          <div className="space-y-0.5">
-            <span className="font-bold block">Backend Request Error</span>
-            <p className="text-xs text-red-700">{serverError}</p>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* 3. REAL PREDICTION RESULT CARD (DISPLAYED WHEN MODEL RETURNS) */}
-      {/* ========================================================================= */}
-      {realResult && (
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-blue-500 shadow-xl space-y-6 animate-in zoom-in-95 duration-200">
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-            <div className="space-y-1">
-              <span className="text-xs font-black uppercase tracking-wider text-blue-600">
-                AURA ML Prediction Result
-              </span>
-              <h2 className="text-2xl font-black text-slate-900">
-                {realResult.model === 'diabetes_pima'
-                  ? 'Type 2 Diabetes Risk Estimation'
-                  : realResult.model === 'heart'
-                  ? 'Cardiovascular Heart Disease Risk Estimation'
-                  : 'Clinical Risk Assessment'}
-              </h2>
-            </div>
-
-            <div
-              className={`px-4 py-2 rounded-2xl font-black text-sm uppercase tracking-wider flex items-center gap-2 ${
-                realResult.prediction === 'Positive'
-                  ? 'bg-red-100 text-red-700 border border-red-300'
-                  : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-              }`}
-            >
-              {realResult.prediction === 'Positive' ? (
-                <>
-                  <AlertCircle size={18} />
-                  <span>Elevated Risk Detected ({realResult.prediction})</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 size={18} />
-                  <span>Standard / Low Risk ({realResult.prediction})</span>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Probability Score */}
-            <div className="bg-slate-50 rounded-2xl p-5 border border-slate-200 text-center space-y-2">
-              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                Model Clinical Risk Score
-              </span>
-              <div className="text-4xl font-black text-slate-900">
-                {realResult.risk_percentage ?? 0}%
+    <div className="min-h-screen bg-slate-50/60 text-slate-800 py-8 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-6xl mx-auto space-y-8">
+        
+        {/* Header Banner */}
+        <div className="bg-white rounded-3xl p-6 md:p-8 border border-slate-200/80 shadow-sm relative overflow-hidden">
+          <div className="absolute top-0 right-0 -mt-10 -mr-10 w-64 h-64 bg-indigo-50/50 rounded-full blur-3xl pointer-events-none" />
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                <Stethoscope className="w-3.5 h-3.5 text-indigo-600" />
+                <span>AURA Clinical Decision Support</span>
               </div>
-              <p className="text-xs text-slate-500 font-medium">
-                Computed by Soft Voting Ensemble (RF + XGB + SVC)
+              <h1 className="text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight">
+                Comprehensive Health Risk Assessment
+              </h1>
+              <p className="text-sm md:text-base text-slate-500 max-w-2xl leading-relaxed">
+                Enter demographic metrics, routine laboratory biomarkers, and observed symptoms. AURA’s multi-model machine learning pipeline concurrently estimates clinical risk profiles across cardiovascular, metabolic, renal, and nutritional indicators.
               </p>
             </div>
 
-            {/* Class Probabilities Breakdown */}
-            <div className="bg-slate-50 rounded-2xl p-5 border border-slate-200 space-y-3">
-              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
-                Class Probability Distribution
-              </span>
-              <div className="space-y-2">
-                <div className="flex justify-between text-xs font-bold">
-                  <span className="text-slate-600">Negative (Class 0):</span>
-                  <span className="text-slate-900">{realResult.class_probabilities?.['0'] ?? 0}%</span>
-                </div>
-                <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                  <div
-                    className="bg-emerald-500 h-full rounded-full"
-                    style={{ width: `${realResult.class_probabilities?.['0'] ?? 0}%` }}
-                  />
-                </div>
-
-                <div className="flex justify-between text-xs font-bold pt-1">
-                  <span className="text-slate-600">Positive (Class 1):</span>
-                  <span className="text-slate-900">{realResult.class_probabilities?.['1'] ?? 0}%</span>
-                </div>
-                <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                  <div
-                    className="bg-red-500 h-full rounded-full"
-                    style={{ width: `${realResult.class_probabilities?.['1'] ?? 0}%` }}
-                  />
-                </div>
+            {/* Quick Demo Pre-fills */}
+            <div className="flex flex-wrap md:flex-col gap-2 items-start md:items-end text-xs">
+              <span className="text-slate-400 font-medium">Quick Presets:</span>
+              <div className="inline-flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFormData(SAMPLE_HEALTHY)}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium transition-all"
+                >
+                  Healthy Baseline
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFormData(SAMPLE_ELEVATED)}
+                  className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100/70 text-rose-700 font-medium transition-all"
+                >
+                  Elevated Biomarkers
+                </button>
               </div>
             </div>
-
-            {/* Clinical Recommendation */}
-            <div className="bg-blue-50/60 rounded-2xl p-5 border border-blue-200 space-y-2">
-              <span className="text-xs font-bold text-blue-700 uppercase tracking-wider flex items-center gap-1.5">
-                <FlaskConical size={14} />
-                <span>Next Clinical Steps</span>
-              </span>
-              <p className="text-xs text-slate-700 font-medium leading-relaxed">
-                {realResult.prediction === 'Positive'
-                  ? 'Model outputs indicate higher statistical alignment with risk markers. We recommend scheduling a confirmatory diagnostic evaluation (HbA1c or cardiac workup) with your physician.'
-                  : 'Statistical profile aligns with low-risk reference cohorts. Maintain standard preventive wellness protocols and regular health check-ups.'}
-              </p>
-            </div>
-          </div>
-
-          <div className="p-4 bg-slate-100 rounded-2xl flex items-start gap-3 text-xs text-slate-600">
-            <Info size={16} className="text-blue-600 shrink-0 mt-0.5" />
-            <p>
-              <strong>Backend Verified:</strong> {realResult.disclaimer}
-            </p>
           </div>
         </div>
-      )}
 
-      {/* ========================================================================= */}
-      {/* 4. TAB 1: DIABETES RISK FORM (REAL ML MODEL: PIMA COHORT) */}
-      {/* ========================================================================= */}
-      {assessmentType === 'diabetes' && (
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-            <div>
-              <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
-                <Droplet className="text-blue-600" size={22} />
-                <span>Type 2 Diabetes Risk Prediction Form</span>
-              </h2>
-              <p className="text-xs text-slate-500 font-medium mt-1">
-                Required clinical biomarkers for FastAPI endpoint:{' '}
-                <code className="text-blue-700 bg-blue-50 px-2 py-0.5 rounded font-mono">
-                  POST /thyroid/predict/diabetes_pima
-                </code>
-              </p>
-            </div>
-
-            {/* Quick Test Presets */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400 font-bold hidden sm:inline">Quick Test:</span>
-              <button
-                type="button"
-                onClick={() => handleLoadDiabetesPreset('low-risk')}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 transition-colors cursor-pointer"
-              >
-                Normal Profile
-              </button>
-              <button
-                type="button"
-                onClick={() => handleLoadDiabetesPreset('high-risk')}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-red-50 hover:text-red-700 hover:border-red-300 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 transition-colors cursor-pointer"
-              >
-                Elevated Risk Profile
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Glucose */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                <span>Plasma Glucose (mg/dL) *</span>
-                <span className="text-[10px] text-slate-400">70 - 200</span>
-              </label>
-              <input
-                type="number"
-                value={diabetesForm.Glucose}
-                onChange={(e) => setDiabetesForm({ ...diabetesForm, Glucose: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {/* Blood Pressure */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                <span>Diastolic BP (mm Hg) *</span>
-                <span className="text-[10px] text-slate-400">60 - 120</span>
-              </label>
-              <input
-                type="number"
-                value={diabetesForm.BloodPressure}
-                onChange={(e) => setDiabetesForm({ ...diabetesForm, BloodPressure: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {/* BMI */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                <span>Body Mass Index (BMI) *</span>
-                <span className="text-[10px] text-slate-400">18.5 - 45.0</span>
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                value={diabetesForm.BMI}
-                onChange={(e) => setDiabetesForm({ ...diabetesForm, BMI: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {/* Age */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                <span>Age (Years) *</span>
-                <span className="text-[10px] text-slate-400">21 - 85</span>
-              </label>
-              <input
-                type="number"
-                value={diabetesForm.Age}
-                onChange={(e) => setDiabetesForm({ ...diabetesForm, Age: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {/* Pregnancies */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                <span>Pregnancies</span>
-                <span className="text-[10px] text-slate-400">0 - 15</span>
-              </label>
-              <input
-                type="number"
-                value={diabetesForm.Pregnancies}
-                onChange={(e) => setDiabetesForm({ ...diabetesForm, Pregnancies: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {/* Insulin */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                <span>2-Hr Serum Insulin (mu U/ml)</span>
-                <span className="text-[10px] text-slate-400">0 - 300</span>
-              </label>
-              <input
-                type="number"
-                value={diabetesForm.Insulin}
-                onChange={(e) => setDiabetesForm({ ...diabetesForm, Insulin: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {/* Skin Thickness */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                <span>Triceps Skin Fold (mm)</span>
-                <span className="text-[10px] text-slate-400">10 - 50</span>
-              </label>
-              <input
-                type="number"
-                value={diabetesForm.SkinThickness}
-                onChange={(e) => setDiabetesForm({ ...diabetesForm, SkinThickness: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {/* Diabetes Pedigree Function */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                <span>Pedigree Function (Genetic)</span>
-                <span className="text-[10px] text-slate-400">0.05 - 2.5</span>
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                value={diabetesForm.DiabetesPedigreeFunction}
-                onChange={(e) => setDiabetesForm({ ...diabetesForm, DiabetesPedigreeFunction: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-          </div>
-
-          {/* Submit Button */}
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={handleSubmitPrediction}
-              disabled={isSubmitting}
-              className="w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-700 text-white font-extrabold py-4 px-6 rounded-2xl shadow-lg shadow-blue-600/30 transition-all duration-300 hover:scale-[1.01] flex items-center justify-center gap-3 text-sm uppercase tracking-wider cursor-pointer disabled:opacity-50"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 size={20} className="animate-spin" />
-                  <span>Computing Soft Voting Ensemble Inference...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles size={20} />
-                  <span>Execute Diabetes Prediction Inference</span>
-                  <ArrowRight size={18} />
-                </>
+        {/* Server / Auth Error Notice */}
+        {serverError && (
+          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start gap-3">
+            <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <p className="font-semibold">{serverError}</p>
+              {serverError.includes('Authentication') && (
+                <Link
+                  to="/access"
+                  className="inline-flex items-center gap-1 mt-2 font-bold text-rose-800 underline hover:text-rose-900"
+                >
+                  Go to Login Portal <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
               )}
-            </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* ========================================================================= */}
-      {/* 5. TAB 2: HEART DISEASE RISK FORM (REAL ML MODEL: CLEVELAND COHORT) */}
-      {/* ========================================================================= */}
-      {assessmentType === 'heart' && (
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-            <div>
-              <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
-                <Heart className="text-red-500" size={22} />
-                <span>Cardiovascular Heart Disease Risk Prediction</span>
+        {/* Main Intake Form */}
+        <form onSubmit={handleSubmit} className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 md:p-8 space-y-8">
+          
+          {/* Section 1: Demographics */}
+          <div>
+            <div className="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100">
+              <User className="w-4 h-4 text-indigo-600" />
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">
+                1. Patient Demographics
               </h2>
-              <p className="text-xs text-slate-500 font-medium mt-1">
-                Required clinical biomarkers for FastAPI endpoint:{' '}
-                <code className="text-blue-700 bg-blue-50 px-2 py-0.5 rounded font-mono">
-                  POST /cardio/heart
-                </code>
-              </p>
             </div>
-
-            {/* Quick Test Presets */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400 font-bold hidden sm:inline">Quick Test:</span>
-              <button
-                type="button"
-                onClick={() => handleLoadHeartPreset('low-risk')}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 transition-colors cursor-pointer"
-              >
-                Standard Profile
-              </button>
-              <button
-                type="button"
-                onClick={() => handleLoadHeartPreset('high-risk')}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-red-50 hover:text-red-700 hover:border-red-300 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 transition-colors cursor-pointer"
-              >
-                High-Risk Profile
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Age */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700">Age (Years) *</label>
-              <input
-                type="number"
-                value={heartForm.age}
-                onChange={(e) => setHeartForm({ ...heartForm, age: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {/* Biological Sex */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700">Biological Sex *</label>
-              <select
-                value={heartForm.sex}
-                onChange={(e) => setHeartForm({ ...heartForm, sex: Number(e.target.value) })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              >
-                <option value={1}>Male (1)</option>
-                <option value={0}>Female (0)</option>
-              </select>
-            </div>
-
-            {/* Resting Blood Pressure (trestbps) */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                <span>Resting BP (mm Hg) *</span>
-                <span className="text-[10px] text-slate-400">trestbps</span>
-              </label>
-              <input
-                type="number"
-                value={heartForm.trestbps}
-                onChange={(e) => setHeartForm({ ...heartForm, trestbps: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {/* Cholesterol (chol) */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                <span>Serum Cholesterol (mg/dL) *</span>
-                <span className="text-[10px] text-slate-400">chol</span>
-              </label>
-              <input
-                type="number"
-                value={heartForm.chol}
-                onChange={(e) => setHeartForm({ ...heartForm, chol: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {/* Fasting Blood Sugar > 120 (fbs) */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700">Fasting Blood Sugar &gt; 120 mg/dL</label>
-              <select
-                value={heartForm.fbs}
-                onChange={(e) => setHeartForm({ ...heartForm, fbs: Number(e.target.value) })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              >
-                <option value={0}>No (0)</option>
-                <option value={1}>Yes (1)</option>
-              </select>
-            </div>
-
-            {/* Resting ECG (restecg) */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700">Resting ECG Results</label>
-              <select
-                value={heartForm.restecg}
-                onChange={(e) => setHeartForm({ ...heartForm, restecg: Number(e.target.value) })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              >
-                <option value={0}>Normal (0)</option>
-                <option value={1}>ST-T Wave Abnormality (1)</option>
-                <option value={2}>Left Ventricular Hypertrophy (2)</option>
-              </select>
-            </div>
-
-            {/* Max Heart Rate (thalach) */}
-            <div className="space-y-1.5 sm:col-span-2">
-              <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                <span>Maximum Heart Rate Achieved (bpm) *</span>
-                <span className="text-[10px] text-slate-400">thalach (70 - 210)</span>
-              </label>
-              <input
-                type="number"
-                value={heartForm.thalach}
-                onChange={(e) => setHeartForm({ ...heartForm, thalach: e.target.value })}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-          </div>
-
-          {/* Submit Button */}
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={handleSubmitPrediction}
-              disabled={isSubmitting}
-              className="w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-700 text-white font-extrabold py-4 px-6 rounded-2xl shadow-lg shadow-blue-600/30 transition-all duration-300 hover:scale-[1.01] flex items-center justify-center gap-3 text-sm uppercase tracking-wider cursor-pointer disabled:opacity-50"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 size={20} className="animate-spin" />
-                  <span>Computing Soft Voting Ensemble Inference...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles size={20} />
-                  <span>Execute Heart Disease Inference</span>
-                  <ArrowRight size={18} />
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* 6. TAB 3: GENERAL SYMPTOM REVIEW (PRESERVED) */}
-      {/* ========================================================================= */}
-      {assessmentType === 'symptoms' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* LEFT: Symptom Library */}
-          <section className="lg:col-span-8 bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
               <div>
-                <h2 className="text-xl font-black text-slate-900">Symptom Library</h2>
-                <p className="text-xs text-slate-500 font-medium">
-                  Select all symptoms you are currently experiencing
-                </p>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Age (Years)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="120"
+                  required
+                  value={formData.age}
+                  onChange={(e) => handleNumberChange('age', e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
+                />
               </div>
 
-              {/* Search input */}
-              <div className="relative w-full sm:w-64">
-                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Biological Sex
+                </label>
+                <select
+                  value={formData.gender}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, gender: e.target.value }))}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
+                >
+                  <option value="1">Male</option>
+                  <option value="0">Female</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Body Mass Index (BMI)
+                </label>
                 <input
-                  type="text"
-                  placeholder="Search symptoms..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 font-medium"
+                  type="number"
+                  step="0.1"
+                  min="10"
+                  max="70"
+                  required
+                  value={formData.bmi}
+                  onChange={(e) => handleNumberChange('bmi', e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
                 />
               </div>
             </div>
+          </div>
 
-            {/* Categories filter */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none">
-              {['All', ...SYMPTOM_CATEGORIES].map((category) => (
-                <button
-                  key={category}
-                  onClick={() => setSelectedCategory(category)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                    selectedCategory === category
-                      ? 'bg-slate-900 text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-                  }`}
-                >
-                  {category}
-                </button>
-              ))}
+          {/* Section 2: Laboratory Biomarkers & Vitals */}
+          <div>
+            <div className="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100">
+              <FlaskConical className="w-4 h-4 text-indigo-600" />
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">
+                2. Laboratory Biomarkers & Vitals
+              </h2>
             </div>
-
-            {/* Symptom Badges List */}
-            {loadingSymptoms ? (
-              <div className="p-12 text-center text-slate-400 space-y-2">
-                <Loader2 size={24} className="animate-spin mx-auto text-blue-600" />
-                <p className="text-xs font-semibold">Loading symptom database...</p>
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-2.5 max-h-[380px] overflow-y-auto p-1">
-                {filteredSymptoms.map((sym) => {
-                  const isSelected = selectedSymptoms.includes(sym.name);
-                  return (
-                    <button
-                      key={sym.id}
-                      onClick={() => toggleSymptom(sym.name)}
-                      className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
-                        isSelected
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-600/20'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-100/70'
-                      }`}
-                    >
-                      <span>{sym.name}</span>
-                      {isSelected ? <Check size={14} /> : <span className="text-slate-300">+</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* RIGHT: Selected & Demographics */}
-          <section className="lg:col-span-4 space-y-6">
-            <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/90 shadow-sm space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h3 className="font-black text-slate-900 text-base">Selected Symptoms</h3>
-                <span className="text-xs font-black text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full">
-                  {selectedSymptoms.length} selected
-                </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Glucose <span className="text-slate-400 font-normal">(mg/dL)</span>
+                </label>
+                <input
+                  type="number"
+                  min="40"
+                  max="450"
+                  value={formData.glucose}
+                  onChange={(e) => handleNumberChange('glucose', e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
+                />
               </div>
 
-              {selectedSymptoms.length > 0 && (
-                <button
-                  onClick={handleClearAll}
-                  className="text-xs font-bold text-slate-400 hover:text-red-600 flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  <RotateCcw size={13} />
-                  <span>Clear All</span>
-                </button>
-              )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Hemoglobin <span className="text-slate-400 font-normal">(g/dL)</span>
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="3"
+                  max="25"
+                  value={formData.hemoglobin}
+                  onChange={(e) => handleNumberChange('hemoglobin', e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
+                />
+              </div>
 
-              {selectedSymptoms.length === 0 ? (
-                <div className="p-6 text-center bg-slate-50/80 border border-dashed border-slate-200 rounded-2xl">
-                  <p className="text-xs text-slate-500 font-medium">
-                    No symptoms selected yet. Tap any symptom to add.
-                  </p>
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {selectedSymptoms.map((symName) => (
-                    <span
-                      key={symName}
-                      className="inline-flex items-center gap-1.5 bg-blue-600 text-white font-extrabold text-xs px-3 py-1.5 rounded-xl shadow-2xs"
-                    >
-                      <span>{symName}</span>
-                      <button
-                        onClick={() => toggleSymptom(symName)}
-                        className="p-0.5 hover:bg-blue-700 rounded-md transition-colors cursor-pointer"
-                      >
-                        <X size={13} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Total Thyroxine / TT4 <span className="text-slate-400 font-normal">(nmol/L)</span>
+                </label>
+                <input
+                  type="number"
+                  min="10"
+                  max="350"
+                  value={formData.tt4}
+                  onChange={(e) => handleNumberChange('tt4', e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Triglycerides / Cholesterol <span className="text-slate-400 font-normal">(mg/dL)</span>
+                </label>
+                <input
+                  type="number"
+                  min="50"
+                  max="600"
+                  value={formData.triglycerides}
+                  onChange={(e) => handleNumberChange('triglycerides', e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Heart Rate <span className="text-slate-400 font-normal">(bpm)</span>
+                </label>
+                <input
+                  type="number"
+                  min="40"
+                  max="220"
+                  value={formData.heartRate}
+                  onChange={(e) => handleNumberChange('heartRate', e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Systolic Blood Pressure <span className="text-slate-400 font-normal">(mm Hg)</span>
+                </label>
+                <input
+                  type="number"
+                  min="70"
+                  max="240"
+                  value={formData.bloodPressure}
+                  onChange={(e) => handleNumberChange('bloodPressure', e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
+                />
+              </div>
             </div>
+          </div>
 
-            {/* Submit General Symptoms */}
+          {/* Section 3: Symptoms */}
+          <div>
+            <div className="flex items-center gap-2 mb-4 pb-2 border-b border-slate-100">
+              <Thermometer className="w-4 h-4 text-indigo-600" />
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">
+                3. Observed Clinical Symptoms
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              
+              <label
+                className={`flex items-center gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                  formData.fatigue
+                    ? 'bg-indigo-50/60 border-indigo-200 text-indigo-900 shadow-sm'
+                    : 'bg-slate-50/80 border-slate-200 hover:border-slate-300 text-slate-700'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={formData.fatigue}
+                  onChange={() => handleCheckboxChange('fatigue')}
+                  className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
+                />
+                <span className="text-sm font-semibold select-none">Chronic Fatigue</span>
+              </label>
+
+              <label
+                className={`flex items-center gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                  formData.paleSkin
+                    ? 'bg-indigo-50/60 border-indigo-200 text-indigo-900 shadow-sm'
+                    : 'bg-slate-50/80 border-slate-200 hover:border-slate-300 text-slate-700'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={formData.paleSkin}
+                  onChange={() => handleCheckboxChange('paleSkin')}
+                  className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
+                />
+                <span className="text-sm font-semibold select-none">Pale Skin / Pallor</span>
+              </label>
+
+              <label
+                className={`flex items-center gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                  formData.frequentUrination
+                    ? 'bg-indigo-50/60 border-indigo-200 text-indigo-900 shadow-sm'
+                    : 'bg-slate-50/80 border-slate-200 hover:border-slate-300 text-slate-700'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={formData.frequentUrination}
+                  onChange={() => handleCheckboxChange('frequentUrination')}
+                  className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
+                />
+                <span className="text-sm font-semibold select-none">Frequent Urination</span>
+              </label>
+
+              <label
+                className={`flex items-center gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                  formData.swelling
+                    ? 'bg-indigo-50/60 border-indigo-200 text-indigo-900 shadow-sm'
+                    : 'bg-slate-50/80 border-slate-200 hover:border-slate-300 text-slate-700'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={formData.swelling}
+                  onChange={() => handleCheckboxChange('swelling')}
+                  className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
+                />
+                <span className="text-sm font-semibold select-none">Peripheral Swelling</span>
+              </label>
+
+            </div>
+          </div>
+
+          {/* Action Row */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-4 border-t border-slate-100">
             <button
-              onClick={handleSubmitPrediction}
-              disabled={selectedSymptoms.length === 0 || isSubmitting}
-              className="w-full bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white font-extrabold py-4 px-6 rounded-2xl shadow-lg shadow-blue-600/30 transition-all duration-300 hover:scale-[1.02] flex items-center justify-center gap-3 text-sm uppercase tracking-wider cursor-pointer"
+              type="button"
+              onClick={handleReset}
+              disabled={isSubmitting}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 text-sm font-medium transition-all"
+            >
+              <RotateCcw className="w-4 h-4 text-slate-500" />
+              <span>Reset Values</span>
+            </button>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md shadow-indigo-200 hover:shadow-lg hover:shadow-indigo-300 disabled:opacity-50 transition-all cursor-pointer"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 size={20} className="animate-spin" />
-                  <span>Analyzing Symptoms...</span>
+                  <Loader2 className="w-4 h-4 animate-spin text-white" />
+                  <span>Processing Multi-Model Inference...</span>
                 </>
               ) : (
                 <>
-                  <Sparkles size={20} />
-                  <span>Analyze Symptoms with AURA</span>
-                  <ArrowRight size={18} />
+                  <Sparkles className="w-4 h-4 text-indigo-200" />
+                  <span>Run AI Triage Analysis</span>
                 </>
               )}
             </button>
-          </section>
-        </div>
-      )}
+          </div>
+        </form>
+
+        {/* Results Dashboard */}
+        {analysisResult && (
+          <div className="space-y-6 pt-4 animate-fadeIn">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
+              <div>
+                <h2 className="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight">
+                  Triage Risk Stratification
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Ranked by predicted statistical likelihood across {analysisResult.analyzed_models} analyzed clinical models.
+                </p>
+              </div>
+
+              <div className="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 self-start sm:self-auto">
+                {analysisResult.analyzed_models} Models Evaluated
+              </div>
+            </div>
+
+            {analysisResult.results && analysisResult.results.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {analysisResult.results.map((item, idx) => {
+                  const riskScore = Math.round(item.risk_percentage);
+                  const category = getRiskCategory(riskScore);
+                  const CategoryIcon = category.icon;
+
+                  return (
+                    <div
+                      key={item.disease || idx}
+                      className="bg-white rounded-2xl p-5 md:p-6 border border-slate-200/90 shadow-sm hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                    >
+                      {/* Top Header Row */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2 mb-1">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${category.badgeClass}`}
+                            >
+                              <CategoryIcon className="w-3 h-3" />
+                              <span>{category.label}</span>
+                            </span>
+                            <span className="text-[11px] text-slate-400 font-medium">
+                              #{idx + 1} Priority
+                            </span>
+                          </div>
+                          <h3 className="text-base md:text-lg font-bold text-slate-900">
+                            {formatDiseaseName(item.disease)}
+                          </h3>
+                        </div>
+
+                        {/* Right side: Risk Percentage */}
+                        <div className="text-right">
+                          <span className={`text-2xl md:text-3xl font-black tracking-tight ${category.textClass}`}>
+                            {riskScore}%
+                          </span>
+                          <span className="block text-[10px] text-slate-400 font-medium uppercase tracking-wider">
+                            Risk Index
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Colored Progress Bar */}
+                      <div className="space-y-1.5">
+                        <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-700 ease-out ${category.barClass}`}
+                            style={{ width: `${Math.max(riskScore, 4)}%` }}
+                          />
+                        </div>
+                        <div className="flex justify-between text-[10px] text-slate-400 font-medium">
+                          <span>0% Baseline</span>
+                          <span>Predicted Risk: {item.prediction || (riskScore >= 50 ? 'Positive' : 'Negative')}</span>
+                          <span>100% Critical</span>
+                        </div>
+                      </div>
+
+                      {/* Disclaimer */}
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                        <span className="italic">AI Risk Estimate. Consult a physician.</span>
+                        <span className="text-indigo-600 font-semibold cursor-pointer hover:underline">
+                          Triage Details →
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="bg-white rounded-2xl p-8 border border-slate-200 text-center space-y-3">
+                <AlertCircle className="w-8 h-8 text-slate-400 mx-auto" />
+                <h3 className="text-base font-bold text-slate-700">No Conditions Exceeded Clinical Risk Thresholds</h3>
+                <p className="text-sm text-slate-500 max-w-md mx-auto">
+                  The provided laboratory values and vital signs do not correlate with high-probability risk patterns across currently active diagnostic models.
+                </p>
+              </div>
+            )}
+
+            {/* Bottom Global Clinical Disclaimer */}
+            <div className="rounded-2xl p-4 bg-slate-100/80 border border-slate-200 text-xs text-slate-500 leading-relaxed flex items-start gap-3">
+              <ShieldAlert className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+              <span>
+                <strong>Clinical Decision Support Disclaimer:</strong> The risk percentages generated above represent statistical estimations derived from validated diagnostic training cohorts. They are intended solely for triage stratification and health screening decision support. They do not constitute a definitive medical diagnosis. If acute symptoms or emergencies occur, seek immediate licensed clinical attention.
+              </span>
+            </div>
+          </div>
+        )}
+
+      </div>
     </div>
   );
 }
-
-export default Predict;

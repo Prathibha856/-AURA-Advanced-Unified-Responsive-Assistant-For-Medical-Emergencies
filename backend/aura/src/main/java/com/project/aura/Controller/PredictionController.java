@@ -2,6 +2,7 @@ package com.project.aura.Controller;
 
 import com.project.aura.DTO.DiabetesPredictionRequestDTO;
 import com.project.aura.DTO.HeartPredictionRequestDTO;
+import com.project.aura.DTO.PredictionRequestDTO;
 import com.project.aura.DTO.PredictionResponseDTO;
 import com.project.aura.Service.PredictionService;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +18,24 @@ public class PredictionController {
 
     public PredictionController(PredictionService predictionService) {
         this.predictionService = predictionService;
+    }
+
+    /**
+     * POST /api/predict
+     * Unified Disease Risk Prediction Gateway (forwards to Python FastAPI /predict)
+     */
+    @PostMapping
+    public ResponseEntity<PredictionResponseDTO> predict(@RequestBody PredictionRequestDTO request) {
+        return ResponseEntity.ok(predictionService.predict(request));
+    }
+
+    /**
+     * POST /api/predict/analyze-all
+     * Unified Multi-Model Clinical Risk Analysis (forwards to Python FastAPI /predict/analyze-all)
+     */
+    @PostMapping("/analyze-all")
+    public ResponseEntity<Map<String, Object>> analyzeAll(@RequestBody Map<String, Object> payload) {
+        return ResponseEntity.ok(predictionService.analyzeAll(payload));
     }
 
     /**

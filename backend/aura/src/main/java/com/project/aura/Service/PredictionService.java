@@ -2,6 +2,7 @@ package com.project.aura.Service;
 
 import com.project.aura.DTO.DiabetesPredictionRequestDTO;
 import com.project.aura.DTO.HeartPredictionRequestDTO;
+import com.project.aura.DTO.PredictionRequestDTO;
 import com.project.aura.DTO.PredictionResponseDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,11 +23,81 @@ public class PredictionService {
 
     private final RestTemplate restTemplate;
 
-    @Value("${python.predict.url:http://127.0.0.1:8001}")
+    @Value("${python.prediction.url:${python.predict.url:http://127.0.0.1:8001}}")
     private String pythonPredictUrl;
 
     public PredictionService(RestTemplate restTemplate) {
         this.restTemplate = restTemplate;
+    }
+
+    /**
+     * Unified Disease Risk Prediction Gateway
+     * Forwards { disease, inputs } to Python FastAPI POST /predict on port 8001
+     */
+    public PredictionResponseDTO predict(PredictionRequestDTO request) {
+        if (request == null || request.getDisease() == null || request.getDisease().trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Disease identifier is required");
+        }
+        if (request.getInputs() == null || request.getInputs().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Clinical inputs map cannot be empty");
+        }
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<PredictionRequestDTO> entity = new HttpEntity<>(request, headers);
+
+        try {
+            ResponseEntity<PredictionResponseDTO> response = restTemplate.exchange(
+                    pythonPredictUrl + "/predict",
+                    HttpMethod.POST,
+                    entity,
+                    PredictionResponseDTO.class
+            );
+            return response.getBody();
+        } catch (HttpStatusCodeException ex) {
+            log.error("FastAPI unified prediction error {}: {}", ex.getStatusCode(), ex.getResponseBodyAsString());
+            throw new ResponseStatusException(ex.getStatusCode(), "Prediction model error: " + ex.getResponseBodyAsString());
+        } catch (ResourceAccessException ex) {
+            log.error("Unable to connect to AI prediction service at {}: {}", pythonPredictUrl, ex.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI prediction service is currently unavailable");
+        } catch (Exception ex) {
+            log.error("Unexpected error during unified prediction: {}", ex.getMessage(), ex);
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Unified Multi-Model Clinical Risk Analysis
+     * Forwards arbitrary clinical parameters to Python FastAPI POST /predict/analyze-all on port 8001
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> analyzeAll(Map<String, Object> payload) {
+        if (payload == null || payload.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Clinical parameters payload cannot be empty");
+        }
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
+
+        try {
+            ResponseEntity<Map> response = restTemplate.exchange(
+                    pythonPredictUrl + "/predict/analyze-all",
+                    HttpMethod.POST,
+                    entity,
+                    Map.class
+            );
+            return (Map<String, Object>) response.getBody();
+        } catch (HttpStatusCodeException ex) {
+            log.error("FastAPI analyze-all prediction error {}: {}", ex.getStatusCode(), ex.getResponseBodyAsString());
+            throw new ResponseStatusException(ex.getStatusCode(), "Prediction model error: " + ex.getResponseBodyAsString());
+        } catch (ResourceAccessException ex) {
+            log.error("Unable to connect to AI prediction service at {}: {}", pythonPredictUrl, ex.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI prediction service is currently unavailable");
+        } catch (Exception ex) {
+            log.error("Unexpected error during multi-model analysis: {}", ex.getMessage(), ex);
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error: " + ex.getMessage());
+        }
     }
 
     public PredictionResponseDTO predictDiabetes(DiabetesPredictionRequestDTO request) {

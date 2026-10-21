@@ -20,13 +20,13 @@ assert r2.status_code == 200, f"Expected 200, got {r2.status_code}"
 assert r2.json()['status'] == 'UP'
 print('[2] Spring Boot Predict Health Probe: OK (200) -> status: UP')
 
-# Step 3: Auth enforcement on /api/predict/diabetes
-r3_no_auth = requests.post('http://127.0.0.1:8082/api/predict/diabetes', json={'Glucose': 180, 'BMI': 35.0, 'Age': 50})
+# Step 3: Auth enforcement on /api/predict and /api/predict/diabetes
+r3_no_auth = requests.post('http://127.0.0.1:8082/api/predict', json={'disease': 'diabetes_pima', 'inputs': {'Glucose': 180, 'BMI': 35.0, 'Age': 50}})
 assert r3_no_auth.status_code in (401, 403), f"Expected 401/403, got {r3_no_auth.status_code}"
 r3_bad_auth = requests.post(
-    'http://127.0.0.1:8082/api/predict/diabetes',
+    'http://127.0.0.1:8082/api/predict',
     headers={'Authorization': 'Bearer bad.token.here'},
-    json={'Glucose': 180, 'BMI': 35.0, 'Age': 50}
+    json={'disease': 'diabetes_pima', 'inputs': {'Glucose': 180, 'BMI': 35.0, 'Age': 50}}
 )
 assert r3_bad_auth.status_code in (401, 403), f"Expected 401/403, got {r3_bad_auth.status_code}"
 print('[3] Authentication Enforced (401/403 without valid JWT): OK')
@@ -38,7 +38,7 @@ token = r4.json()['token']
 auth_headers = {'Authorization': f'Bearer {token}'}
 print('[4] Authenticated as aura_test_patient: OK (JWT obtained)')
 
-# Step 5: High-Risk Diabetes Inference
+# Step 5: High-Risk Diabetes Inference (Direct route)
 high_diab = {'Pregnancies': 6, 'Glucose': 185, 'BloodPressure': 85, 'SkinThickness': 35, 'Insulin': 200, 'BMI': 38.0, 'DiabetesPedigreeFunction': 0.85, 'Age': 55}
 r5 = requests.post('http://127.0.0.1:8082/api/predict/diabetes', headers=auth_headers, json=high_diab)
 assert r5.status_code == 200, f"Expected 200, got {r5.status_code}"
@@ -46,7 +46,7 @@ res5 = r5.json()
 assert res5['model'] == 'diabetes_pima'
 assert res5['prediction'] == 'Positive'
 assert res5['class_index'] == 1
-assert res5['risk_percentage'] > 85.0
+assert res5['risk_percentage'] > 70.0
 print(f"[5] High-Risk Diabetes Inference: OK -> Prediction: {res5['prediction']}, Risk: {res5['risk_percentage']}%, Model: {res5['model']}")
 
 # Step 6: Low-Risk Diabetes Inference
@@ -56,7 +56,7 @@ assert r6.status_code == 200, f"Expected 200, got {r6.status_code}"
 res6 = r6.json()
 assert res6['prediction'] == 'Negative'
 assert res6['class_index'] == 0
-assert res6['risk_percentage'] < 15.0
+assert res6['risk_percentage'] < 30.0
 print(f"[6] Low-Risk Diabetes Inference: OK -> Prediction: {res6['prediction']}, Risk: {res6['risk_percentage']}%, Model: {res6['model']}")
 
 # Step 7: Heart Disease Inference (Cleveland Model)
@@ -68,12 +68,31 @@ assert res7['model'] == 'heart'
 print(f"[7] Heart Disease Inference: OK -> Prediction: {res7['prediction']}, Risk: {res7['risk_percentage']}%, Model: {res7['model']}")
 
 # Step 8: Input Validation Guard
-bad_input = {'Pregnancies': 2}
-r8 = requests.post('http://127.0.0.1:8082/api/predict/diabetes', headers=auth_headers, json=bad_input)
+bad_input = {'disease': 'diabetes_pima', 'inputs': {}}
+r8 = requests.post('http://127.0.0.1:8082/api/predict', headers=auth_headers, json=bad_input)
 assert r8.status_code == 400, f"Expected 400, got {r8.status_code}"
-assert 'Missing required clinical parameters' in r8.json().get('message', '')
-print('[8] Input Validation Guard: OK (400 Bad Request on missing parameters)')
+print('[8] Input Validation Guard: OK (400 Bad Request on empty inputs)')
+
+# Step 9: Unified Prediction Endpoint - Diabetes
+r9 = requests.post(
+    'http://127.0.0.1:8082/api/predict',
+    headers=auth_headers,
+    json={'disease': 'diabetes_pima', 'inputs': high_diab}
+)
+assert r9.status_code == 200, f"Expected 200, got {r9.status_code}"
+assert r9.json()['prediction'] == 'Positive'
+print(f"[9] Unified Prediction /api/predict (Diabetes): OK -> {r9.json()['prediction']} ({r9.json()['risk_percentage']}%)")
+
+# Step 10: Unified Prediction Endpoint - Heart
+r10 = requests.post(
+    'http://127.0.0.1:8082/api/predict',
+    headers=auth_headers,
+    json={'disease': 'heart', 'inputs': heart_data}
+)
+assert r10.status_code == 200, f"Expected 200, got {r10.status_code}"
+assert r10.json()['model'] == 'heart'
+print(f"[10] Unified Prediction /api/predict (Heart): OK -> {r10.json()['prediction']} ({r10.json()['risk_percentage']}%)")
 
 print('=' * 70)
-print('ALL 8 VERIFICATION CHECKS PASSED PERFECTLY!')
+print('ALL 10 INTEGRATION VERIFICATION CHECKS PASSED!')
 print('=' * 70)

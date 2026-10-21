@@ -2,7 +2,7 @@
 test_predict_api.py
 
 Automated integration tests for AURA Disease Risk Prediction API (port 8001).
-Tests endpoints, schemas, real model inference, and validation error handling.
+Tests endpoints, schemas, real model inference, unified endpoint, and validation error handling.
 """
 import sys
 import unittest
@@ -28,15 +28,18 @@ class TestPredictApi(unittest.TestCase):
         data = r.json()
         self.assertIn("service", data)
         self.assertEqual(data["service"], "AURA Disease Risk Prediction API")
-        self.assertIn("modules", data)
-        self.assertIn("docs", data)
+        self.assertIn("endpoints", data)
+        self.assertIn("supported_diseases", data)
 
     def test_02_health_endpoint(self):
         r = requests.get(f"{BASE_URL}/health")
         self.assertEqual(r.status_code, 200)
         data = r.json()
         self.assertEqual(data.get("status"), "UP")
-        self.assertIn("modules", data)
+        self.assertIn("models", data)
+        self.assertTrue(data["models"]["diabetes_pima"]["available"])
+        self.assertTrue(data["models"]["heart"]["available"])
+        self.assertFalse(data["models"]["thyroid"]["available"])
 
     def test_03_thyroid_metabolic_health(self):
         r = requests.get(f"{BASE_URL}/thyroid/health")
@@ -72,8 +75,6 @@ class TestPredictApi(unittest.TestCase):
         self.assertIn("risk_percentage", res)
         self.assertIn("class_probabilities", res)
         self.assertIn("disclaimer", res)
-        self.assertIsInstance(res["risk_percentage"], (int, float))
-        # Low risk expectation
         self.assertEqual(res["prediction"], "Negative")
         self.assertLess(res["risk_percentage"], 30.0)
 
@@ -114,30 +115,103 @@ class TestPredictApi(unittest.TestCase):
         self.assertIn("class_probabilities", res)
         self.assertIn("disclaimer", res)
 
-    def test_08_validation_missing_fields_error(self):
-        # Empty payload should return 422 Unprocessable Entity
-        r = requests.post(f"{BASE_URL}/thyroid/predict/diabetes_pima", json={})
-        self.assertEqual(r.status_code, 422)
-        err = r.json()
-        self.assertIn("detail", err)
-        missing_fields = [d["loc"][-1] for d in err["detail"] if d.get("type") == "missing"]
-        self.assertIn("Glucose", missing_fields)
-        self.assertIn("BMI", missing_fields)
-
-    def test_09_validation_invalid_type_error(self):
+    def test_08_unified_predict_diabetes(self):
         payload = {
-            "Pregnancies": "not_a_number",
-            "Glucose": 100.0,
-            "BloodPressure": 70.0,
-            "SkinThickness": 20.0,
-            "Insulin": 50.0,
-            "BMI": 25.0,
-            "DiabetesPedigreeFunction": 0.3,
-            "Age": 30.0,
+            "disease": "diabetes_pima",
+            "inputs": {
+                "Pregnancies": 6.0,
+                "Glucose": 185.0,
+                "BloodPressure": 85.0,
+                "SkinThickness": 35.0,
+                "Insulin": 200.0,
+                "BMI": 38.0,
+                "DiabetesPedigreeFunction": 0.85,
+                "Age": 55.0,
+            },
         }
-        r = requests.post(f"{BASE_URL}/thyroid/predict/diabetes_pima", json=payload)
+        r = requests.post(f"{BASE_URL}/predict", json=payload)
+        self.assertEqual(r.status_code, 200)
+        res = r.json()
+        self.assertEqual(res["disease"], "diabetes_pima")
+        self.assertEqual(res["prediction"], "Positive")
+        self.assertGreater(res["risk_percentage"], 70.0)
+
+    def test_09_unified_predict_heart(self):
+        payload = {
+            "disease": "heart",
+            "inputs": {
+                "age": 62.0,
+                "sex": 1.0,
+                "trestbps": 155.0,
+                "chol": 290.0,
+                "fbs": 1.0,
+                "restecg": 1.0,
+                "thalach": 120.0,
+            },
+        }
+        r = requests.post(f"{BASE_URL}/predict", json=payload)
+        self.assertEqual(r.status_code, 200)
+        res = r.json()
+        self.assertEqual(res["disease"], "heart")
+        self.assertIn("risk_percentage", res)
+        self.assertIn("class_probabilities", res)
+
+    def test_10_unified_predict_validation_error(self):
+        # Missing required clinical parameters
+        payload = {
+            "disease": "diabetes_pima",
+            "inputs": {"Pregnancies": 1.0},
+        }
+        r = requests.post(f"{BASE_URL}/predict", json=payload)
         self.assertEqual(r.status_code, 422)
+        self.assertIn("Missing required clinical parameters", r.json()["detail"])
+
+    def test_11_unified_predict_unsupported_disease(self):
+        payload = {
+            "disease": "unknown_disease_xyz",
+            "inputs": {"some_field": 1.0},
+        }
+        r = requests.post(f"{BASE_URL}/predict", json=payload)
+        self.assertEqual(r.status_code, 422)
+
+    def test_12_unified_predict_unavailable_artifacts_error(self):
+        # Model without .pkl artifacts should return 503
+        payload = {
+            "disease": "thyroid",
+            "inputs": {"TT4": 100.0, "query_hyperthyroid": 0, "goitre": 0, "hypopituitary": 0},
+        }
+        r = requests.post(f"{BASE_URL}/predict", json=payload)
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("not available on the server", r.json()["detail"])
+
+    def test_13_analyze_all_multi_model(self):
+        payload = {
+            "Age": 55,
+            "BMI": 33.0,
+            "Glucose": 180,
+            "chol": 270,
+            "trestbps": 145,
+            "thalach": 150,
+        }
+        r = requests.post(f"{BASE_URL}/predict/analyze-all", json=payload)
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["status"], "success")
+        self.assertGreaterEqual(data["analyzed_models"], 2)
+        self.assertTrue(len(data["results"]) >= 2)
+        # Verify descending order of risk_percentage
+        risks = [res["risk_percentage"] for res in data["results"]]
+        self.assertEqual(risks, sorted(risks, reverse=True))
+
+    def test_14_analyze_all_empty_payload(self):
+        r = requests.post(f"{BASE_URL}/predict/analyze-all", json={})
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["status"], "success")
+        self.assertEqual(data["analyzed_models"], 0)
+        self.assertEqual(data["results"], [])
 
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -14,6 +14,7 @@ import java.util.Map;
 @AllArgsConstructor
 public class PredictionResponseDTO {
 
+    private String disease;
     private String model;
     private String prediction;
 

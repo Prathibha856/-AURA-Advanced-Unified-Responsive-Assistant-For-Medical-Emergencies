@@ -143,7 +143,7 @@ def main():
         .str.replace('"', "", regex=False)
     )
 
-    print(f"  Unique target values AFTER cleaning: {sorted(cleaned_target.unique())}")
+    print(f"  Unique target values AFTER cleaning: {cleaned_target.unique()}")
 
     target_map = {"ckd": 1, "notckd": 0, "no": 0, "yes": 1}
     df[target_col] = cleaned_target.map(target_map)
