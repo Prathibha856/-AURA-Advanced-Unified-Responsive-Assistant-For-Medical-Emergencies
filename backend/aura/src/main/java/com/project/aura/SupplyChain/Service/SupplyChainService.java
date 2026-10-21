@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -37,6 +38,7 @@ public class SupplyChainService {
     private final HospitalRepo hospitalRepo;
     private final InventoryItemRepository inventoryItemRepository;
     private final OutbreakReportRepository outbreakReportRepository;
+    private final DiseaseRequirementRepository diseaseRequirementRepository;
 
     public SupplyChainService(
             SupplyAlertRepository supplyAlertRepository,
@@ -45,7 +47,8 @@ public class SupplyChainService {
             HospitalInventoryRepository hospitalInventoryRepository,
             HospitalRepo hospitalRepo,
             InventoryItemRepository inventoryItemRepository,
-            OutbreakReportRepository outbreakReportRepository) {
+            OutbreakReportRepository outbreakReportRepository,
+            DiseaseRequirementRepository diseaseRequirementRepository) {
         this.supplyAlertRepository = supplyAlertRepository;
         this.supplyRequestRepository = supplyRequestRepository;
         this.dispatchRepository = dispatchRepository;
@@ -53,6 +56,7 @@ public class SupplyChainService {
         this.hospitalRepo = hospitalRepo;
         this.inventoryItemRepository = inventoryItemRepository;
         this.outbreakReportRepository = outbreakReportRepository;
+        this.diseaseRequirementRepository = diseaseRequirementRepository;
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -247,9 +251,12 @@ public class SupplyChainService {
             case DISPATCHED -> dispatch.setDispatchedAt(LocalDateTime.now());
             case DELIVERED -> dispatch.setDeliveredAt(LocalDateTime.now());
             case RECEIVED -> {
-                dispatch.setReceivedAt(LocalDateTime.now());
-                // ── Credit destination hospital inventory ──────────────────────
-                creditDestinationInventory(dispatch);
+                // Prevent duplicate inventory crediting if update is repeated
+                if (oldStatus != Dispatch.DispatchStatus.RECEIVED) {
+                    dispatch.setReceivedAt(LocalDateTime.now());
+                    // ── Credit destination hospital inventory ──────────────────────
+                    creditDestinationInventory(dispatch);
+                }
             }
             default -> { /* No timestamp for IN_TRANSIT or CANCELLED */ }
         }
@@ -410,32 +417,38 @@ public class SupplyChainService {
         Hospital affectedHospital = report.getHospital();
         Hospital receivingHospital = alert.getReceivingHospital();
 
-        // Requirements for this disease
-        List<RequirementDTO> requirements = disease.getRequirements().stream()
-                .map(req -> RequirementDTO.builder()
-                        .itemId(req.getItem().getItemId())
-                        .itemName(req.getItem().getName())
-                        .unit(req.getItem().getUnit())
-                        .suggestedQuantity(req.getSuggestedQuantity())
-                        .build())
-                .collect(Collectors.toList());
+        // Requirements for this disease queried via repository for reliability
+        List<DiseaseRequirement> diseaseReqs = diseaseRequirementRepository
+                .findByDisease_DiseaseId(disease.getDiseaseId());
 
-        // Current inventory at the receiving hospital for relevant items
-        List<InventoryStockDTO> currentInventory = requirements.stream()
-                .map(req -> {
-                    int available = hospitalInventoryRepository
-                            .findByHospital_HospitalIdAndItem_ItemId(
-                                    receivingHospital.getHospitalId(), req.getItemId())
-                            .map(HospitalInventory::getQuantity)
-                            .orElse(0);
-                    return InventoryStockDTO.builder()
-                            .itemId(req.getItemId())
-                            .itemName(req.getItemName())
-                            .unit(req.getUnit())
-                            .availableQuantity(available)
-                            .build();
-                })
-                .collect(Collectors.toList());
+        List<RequirementDTO> requirements = new ArrayList<>();
+        List<InventoryStockDTO> currentInventory = new ArrayList<>();
+
+        for (DiseaseRequirement req : diseaseReqs) {
+            int available = hospitalInventoryRepository
+                    .findByHospital_HospitalIdAndItem_ItemId(
+                            receivingHospital.getHospitalId(), req.getItem().getItemId())
+                    .map(HospitalInventory::getQuantity)
+                    .orElse(0);
+
+            int shortage = Math.max(0, req.getSuggestedQuantity() - available);
+
+            requirements.add(RequirementDTO.builder()
+                    .itemId(req.getItem().getItemId())
+                    .itemName(req.getItem().getName())
+                    .unit(req.getItem().getUnit())
+                    .suggestedQuantity(req.getSuggestedQuantity())
+                    .availableQuantity(available)
+                    .shortageQuantity(shortage)
+                    .build());
+
+            currentInventory.add(InventoryStockDTO.builder()
+                    .itemId(req.getItem().getItemId())
+                    .itemName(req.getItem().getName())
+                    .unit(req.getItem().getUnit())
+                    .availableQuantity(available)
+                    .build());
+        }
 
         return SupplyAlertResponseDTO.builder()
                 .alertId(alert.getAlertId())

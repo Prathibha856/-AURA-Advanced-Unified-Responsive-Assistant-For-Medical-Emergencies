@@ -43,6 +43,7 @@ const DISPATCH_STATUSES = [
 
 const EMPTY_DATA = {
   alerts: [],
+  outbreakReports: [],
   requests: [],
   dispatches: [],
   inventory: [],
@@ -130,6 +131,56 @@ function SectionHeading({ icon: Icon, title, count, subtitle }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // SUPPLY ADMIN VIEW
 // ─────────────────────────────────────────────────────────────────────────────
+function OutbreakReportsSection({ reports }) {
+  if (!reports || reports.length === 0) return null;
+  return (
+    <section id="outbreak-reports" className="space-y-4">
+      <SectionHeading
+        icon={ShieldAlert}
+        title="Active Outbreak Reports"
+        count={reports.length}
+        subtitle="Confirmed outbreaks at or above the threshold — awaiting hospital connection setup for alert generation"
+      />
+      <div className="space-y-3">
+        {reports.map((report) => (
+          <article
+            key={report.reportId}
+            className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4.5 shadow-xs sm:flex-row sm:items-center"
+          >
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h4 className="text-sm font-extrabold text-slate-900">
+                  Report #{report.reportId}: {report.disease?.name || `Disease #${report.disease?.diseaseId ?? '—'}`}
+                </h4>
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-amber-800">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                  OUTBREAK DETECTED
+                </span>
+              </div>
+              <p className="text-xs text-slate-600">
+                <span className="font-semibold text-slate-800">
+                  {report.hospital?.name || `Hospital #${report.hospital?.hospitalId ?? '—'}`}
+                </span>
+                {' · '}
+                Reported Cases:{' '}
+                <strong className="text-rose-600">{report.reportedCases ?? '—'}</strong>
+              </p>
+            </div>
+            <div className="shrink-0 text-right text-[11px] text-slate-400">
+              {formatDate(report.createdAt)}
+            </div>
+          </article>
+        ))}
+      </div>
+      <div className="rounded-xl border border-amber-200 bg-amber-50/40 px-4 py-3 text-xs text-amber-800">
+        <strong>Note:</strong> Supply alerts are generated automatically for hospitals connected to the affected hospital
+        via <code className="rounded bg-amber-100 px-1 font-mono text-amber-900">sc_hospital_connections</code>.
+        Configure connections in the database to enable automatic alert distribution.
+      </div>
+    </section>
+  );
+}
+
 function SupplyAdminView({
   data,
   busyAction,
@@ -568,6 +619,11 @@ function SupplyAdminView({
             </div>
           )}
         </section>
+      )}
+
+      {/* ── 1b. ACTIVE OUTBREAK REPORTS (shown when reports exist, distinct from alerts) */}
+      {(activeTab === 'all' || activeTab === 'alerts') && (
+        <OutbreakReportsSection reports={data.outbreakReports} />
       )}
 
       {/* ── 2. SUPPLY REQUESTS SECTION ───────────────────────────────────── */}
@@ -1116,8 +1172,13 @@ function SupplyChain() {
 
   // ── Supply Admin Data Loader ──────────────────────────────────────────────
   const loadSupplyAdminData = useCallback(async () => {
-    // 1. Fetch real alerts from backend
-    const alerts = asArray(unwrap(await supplyChainService.getAllAlerts()), 'alerts');
+    // 1. Fetch real alerts AND active outbreak reports from backend in parallel
+    const [alertsRaw, outbreakRaw] = await Promise.all([
+      supplyChainService.getAllAlerts().catch(() => []),
+      supplyChainService.getActiveOutbreaks().catch(() => []),
+    ]);
+    const alerts = asArray(unwrap(alertsRaw), 'alerts');
+    const outbreakReports = Array.isArray(unwrap(outbreakRaw)) ? unwrap(outbreakRaw) : [];
 
     // 2. Discover network hospitals for complete request & dispatch querying
     let networkHospitals = [];
@@ -1161,6 +1222,7 @@ function SupplyChain() {
     return {
       ...EMPTY_DATA,
       alerts,
+      outbreakReports,
       requests,
       dispatches,
       networkHospitals,

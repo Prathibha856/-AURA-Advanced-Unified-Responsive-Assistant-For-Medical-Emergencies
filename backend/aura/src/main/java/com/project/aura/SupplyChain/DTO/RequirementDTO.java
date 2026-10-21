@@ -16,4 +16,6 @@ public class RequirementDTO {
     private String itemName;
     private String unit;
     private Integer suggestedQuantity;
+    private Integer availableQuantity;
+    private Integer shortageQuantity;
 }

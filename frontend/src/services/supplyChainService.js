@@ -125,6 +125,28 @@ export const supplyChainService = {
     return api.get(`/supply/dispatches/source/${hospitalId}`);
   },
 
+  // ── OUTBREAK REPORTS ──────────────────────────────────────────────────────
+
+  /**
+   * GET /api/supply/outbreaks
+   * Retrieves all outbreak reports persisted in sc_outbreak_reports.
+   * Accessible by: SUPPLY_ADMIN, HOSPITAL_ADMIN
+   * @returns {Promise<Array>} List of OutbreakReport entities
+   */
+  getAllOutbreaks() {
+    return api.get('/supply/outbreaks');
+  },
+
+  /**
+   * GET /api/supply/outbreaks/active
+   * Retrieves only reports where outbreakDetected = true.
+   * Accessible by: SUPPLY_ADMIN, HOSPITAL_ADMIN
+   * @returns {Promise<Array>} List of OutbreakReport entities with outbreakDetected = true
+   */
+  getActiveOutbreaks() {
+    return api.get('/supply/outbreaks/active');
+  },
+
   // ── INVENTORY ─────────────────────────────────────────────────────────────
 
   /**
