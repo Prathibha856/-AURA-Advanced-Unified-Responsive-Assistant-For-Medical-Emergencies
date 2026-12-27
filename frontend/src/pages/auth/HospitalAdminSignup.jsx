@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
-import { ROLES } from '../../config/roles';
+import api from '../../services/api';
 import {
   Building2,
   Mail,
   Lock,
   User,
+  ChevronDown,
   Eye,
   EyeOff,
   ArrowRight,
@@ -17,10 +17,12 @@ import {
 } from 'lucide-react';
 
 function HospitalAdminSignup() {
-  const { register } = useAuth();
-
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
+  const [hospitalId, setHospitalId] = useState('');
+  const [hospitals, setHospitals] = useState([]);
+  const [hospitalsLoading, setHospitalsLoading] = useState(true);
+  const [hospitalsError, setHospitalsError] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -28,6 +30,35 @@ function HospitalAdminSignup() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadHospitals = async () => {
+      setHospitalsLoading(true);
+      setHospitalsError('');
+      try {
+        const data = await api.get('/hospitals/registration-options');
+        if (active) {
+          setHospitals(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        if (active) {
+          setHospitals([]);
+          setHospitalsError(err.message || 'Unable to load hospitals. Please refresh the page.');
+        }
+      } finally {
+        if (active) {
+          setHospitalsLoading(false);
+        }
+      }
+    };
+
+    loadHospitals();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -45,13 +76,19 @@ function HospitalAdminSignup() {
       return;
     }
 
-    // 3. Password length validation
+    // 3. Hospital selection validation
+    if (!hospitalId) {
+      setErrorMsg('Please select your hospital.');
+      return;
+    }
+
+    // 4. Password length validation
     if (password.length < 6) {
       setErrorMsg('Password must be at least 6 characters long.');
       return;
     }
 
-    // 4. Password confirmation check
+    // 5. Password confirmation check
     if (password !== confirmPassword) {
       setErrorMsg('Passwords do not match.');
       return;
@@ -67,14 +104,15 @@ function HospitalAdminSignup() {
     setSuccessMsg('');
 
     try {
-      const res = await register(username.trim(), email.trim(), password, ROLES.HOSPITAL_ADMIN);
-      if (res.success) {
-        setSuccessMsg(res.message || 'Registration successful, login again to access dashboard');
-      } else {
-        setErrorMsg(res.error || 'Registration failed. Username or email may already exist.');
-      }
+      const res = await api.post('/auth/register/hospital-admin', {
+        username: username.trim(),
+        email: email.trim(),
+        password,
+        hospitalId: Number(hospitalId)
+      });
+      setSuccessMsg((res && res.message) || 'Registration successful, login again to access dashboard');
     } catch (err) {
-      setErrorMsg(err.message || 'An error occurred during hospital admin registration.');
+      setErrorMsg(err.message || 'Registration failed. Username or email may already exist.');
     } finally {
       setLoading(false);
     }
@@ -164,6 +202,38 @@ function HospitalAdminSignup() {
                   className="w-full pl-9 pr-4 py-3 rounded-xl border border-slate-200 font-medium text-slate-800 bg-slate-50 focus:outline-none focus:border-slate-800 focus:bg-white"
                 />
               </div>
+            </div>
+
+            {/* Select Hospital */}
+            <div className="space-y-1.5">
+              <label className="font-bold text-slate-700">Select Hospital *</label>
+              <div className="relative">
+                <Building2 size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                <select
+                  value={hospitalId}
+                  onChange={(e) => setHospitalId(e.target.value)}
+                  required
+                  disabled={hospitalsLoading || hospitals.length === 0}
+                  className="w-full pl-9 pr-10 py-3 rounded-xl border border-slate-200 font-medium text-slate-800 bg-slate-50 focus:outline-none focus:border-slate-800 focus:bg-white appearance-none disabled:opacity-60"
+                >
+                  <option value="">
+                    {hospitalsLoading
+                      ? 'Loading hospitals...'
+                      : hospitals.length === 0
+                        ? 'No hospitals available'
+                        : 'Choose your hospital'}
+                  </option>
+                  {hospitals.map((hospital) => (
+                    <option key={hospital.hospitalId} value={hospital.hospitalId}>
+                      {hospital.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
+              {hospitalsError && (
+                <p className="text-[11px] font-medium text-red-600">{hospitalsError}</p>
+              )}
             </div>
 
             {/* Password */}

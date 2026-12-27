@@ -1,6 +1,7 @@
 package com.project.aura.Controller;
 
 import com.project.aura.DTO.HospitalDTO;
+import com.project.aura.DTO.HospitalOptionDTO;
 import com.project.aura.Service.HospitalService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,15 @@ public class HospitalController {
 
     @Autowired
     private HospitalService hospitalService;
+
+    /**
+     * GET /api/hospitals/registration-options
+     * Public, read-only list of hospitals (hospitalId + name) for Hospital Admin registration dropdown.
+     */
+    @GetMapping("/registration-options")
+    public ResponseEntity<List<HospitalOptionDTO>> getRegistrationOptions() {
+        return ResponseEntity.ok(hospitalService.getHospitalOptions());
+    }
 
     /** GET /api/hospitals */
     @GetMapping

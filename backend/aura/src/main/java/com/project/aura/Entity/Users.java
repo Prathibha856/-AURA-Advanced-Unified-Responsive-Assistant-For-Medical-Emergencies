@@ -2,6 +2,7 @@ package com.project.aura.Entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -38,6 +39,23 @@ public class Users {
     @Enumerated(EnumType.STRING)
     @Column(name = "role")
     private Role role;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "hospital_id")
+    private Hospital hospital;
+
+    @JsonProperty("hospitalId")
+    public Integer getHospitalId() {
+        if (hospital == null) {
+            return null;
+        }
+        try {
+            return hospital.getHospitalId();
+        } catch (Exception e) {
+            return null;
+        }
+    }
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

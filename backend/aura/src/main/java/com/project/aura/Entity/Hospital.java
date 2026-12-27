@@ -2,9 +2,11 @@ package com.project.aura.Entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.*;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "hospitals")
@@ -22,21 +24,9 @@ public class Hospital {
     private Integer hospitalId;
 
     @JsonIgnore
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "admin_user_id")
-    private Users adminUser;
-
-    @JsonProperty("adminUserId")
-    public Integer getAdminUserId() {
-        if (adminUser == null) {
-            return null;
-        }
-        try {
-            return adminUser.getUserid();
-        } catch (Exception e) {
-            return null;
-        }
-    }
+    @OneToMany(mappedBy = "hospital", fetch = FetchType.LAZY)
+    @Builder.Default
+    private List<Users> admins = new ArrayList<>();
 
     @Column(name = "name", nullable = false)
     private String name;

@@ -46,6 +46,7 @@ public class Config {
                 .authorizeHttpRequests(auth -> auth
                         // Public endpoints — no token required
                         .requestMatchers("/api/auth/**", "/", "/api/system/status", "/api/predict/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/hospitals/registration-options").permitAll()
 
                         // Lock down hospital modification routes to admins only
                         .requestMatchers(HttpMethod.POST, "/api/hospitals/**").hasAuthority("HOSPITAL_ADMIN")
