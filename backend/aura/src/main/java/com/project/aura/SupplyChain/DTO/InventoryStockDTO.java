@@ -17,4 +17,6 @@ public class InventoryStockDTO {
     private String itemName;
     private String unit;
     private Integer availableQuantity;
+    private Integer reservedQuantity;
+    private Integer unreservedAvailableQuantity;
 }

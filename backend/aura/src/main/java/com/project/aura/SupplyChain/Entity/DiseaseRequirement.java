@@ -47,8 +47,43 @@ public class DiseaseRequirement {
     private InventoryItem item;
 
     /**
-     * Suggested quantity to have on hand per outbreak event.
+     * Suggested baseline quantity to have on hand per outbreak event.
+     * Used directly when quantityMode is FIXED, or as fallback when reportedCases is unavailable.
      */
     @Column(name = "suggested_quantity", nullable = false)
     private Integer suggestedQuantity;
+
+    /**
+     * Quantity calculation rule: FIXED (use suggestedQuantity) or
+     * PER_CASE (max(minQuantity, ceil(reportedCases * perCaseFactor))).
+     */
+    @Column(name = "quantity_mode", nullable = false, length = 20)
+    @Builder.Default
+    private String quantityMode = "FIXED";
+
+    @Column(name = "per_case_factor", nullable = false)
+    @Builder.Default
+    private Double perCaseFactor = 0.0;
+
+    @Column(name = "min_quantity", nullable = false)
+    @Builder.Default
+    private Integer minQuantity = 0;
+
+    @Column(name = "planning_note", length = 500)
+    private String planningNote;
+
+    /**
+     * Calculates the suggested supply quantity for a specific outbreak report using
+     * this requirement's database-configured planning rule.
+     */
+    public int calculateSuggestedQuantity(Integer reportedCases) {
+        if ("PER_CASE".equalsIgnoreCase(quantityMode)
+                && reportedCases != null && reportedCases > 0
+                && perCaseFactor != null && perCaseFactor > 0) {
+            int scaled = (int) Math.ceil(reportedCases * perCaseFactor);
+            int floor = minQuantity != null ? minQuantity : 0;
+            return Math.max(floor, scaled);
+        }
+        return suggestedQuantity != null ? suggestedQuantity : 0;
+    }
 }

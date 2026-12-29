@@ -18,4 +18,10 @@ public class RequirementDTO {
     private Integer suggestedQuantity;
     private Integer availableQuantity;
     private Integer shortageQuantity;
+    private Integer allocatedQuantity;
+    private Integer remainingQuantity;
+    private Integer reservedQuantity;
+    private Integer unreservedAvailableQuantity;
+    private String quantityMode;
+    private String planningNote;
 }

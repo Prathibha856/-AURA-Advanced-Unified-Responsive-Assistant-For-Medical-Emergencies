@@ -25,4 +25,15 @@ public interface SupplyAlertRepository extends JpaRepository<SupplyAlert, Intege
      * Retrieves all alerts generated from a specific outbreak report.
      */
     List<SupplyAlert> findByOutbreakReport_ReportId(Integer reportId);
+
+    /**
+     * Checks whether an active alert already exists for a receiving hospital
+     * covering the same affected hospital and disease, preventing duplicate
+     * active alerts on repeated report submissions.
+     */
+    boolean existsByReceivingHospital_HospitalIdAndOutbreakReport_Hospital_HospitalIdAndOutbreakReport_Disease_DiseaseIdAndStatus(
+            Integer receivingHospitalId,
+            Integer affectedHospitalId,
+            Integer diseaseId,
+            SupplyAlert.AlertStatus status);
 }

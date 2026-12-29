@@ -31,6 +31,17 @@ public class SupplyChainService {
 
     private static final Logger log = LoggerFactory.getLogger(SupplyChainService.class);
 
+    private static final List<SupplyRequest.RequestStatus> ALLOCATED_STATUSES = List.of(
+            SupplyRequest.RequestStatus.PENDING,
+            SupplyRequest.RequestStatus.ACCEPTED,
+            SupplyRequest.RequestStatus.FULFILLED
+    );
+
+    private static final List<SupplyRequest.RequestStatus> RESERVED_STATUSES = List.of(
+            SupplyRequest.RequestStatus.PENDING,
+            SupplyRequest.RequestStatus.ACCEPTED
+    );
+
     private final SupplyAlertRepository supplyAlertRepository;
     private final SupplyRequestRepository supplyRequestRepository;
     private final DispatchRepository dispatchRepository;
@@ -124,7 +135,54 @@ public class SupplyChainService {
         // Source = the hospital this alert was sent to (B, C, or D)
         Hospital sourceHospital = alert.getReceivingHospital();
         // Destination = the affected hospital (A)
-        Hospital destinationHospital = alert.getOutbreakReport().getHospital();
+        OutbreakReport report = alert.getOutbreakReport();
+        Hospital destinationHospital = report.getHospital();
+
+        // Serialize concurrent allocations for the same outbreak report (across all supplying hospitals)
+        outbreakReportRepository.findByIdForUpdate(report.getReportId())
+                .orElseThrow(() -> new ResourceNotFoundException("OutbreakReport not found: " + report.getReportId()));
+
+        // Serialize concurrent reservations against the supplying hospital's inventory row
+        HospitalInventory sourceInventory = hospitalInventoryRepository
+                .findByHospitalAndItemForUpdate(sourceHospital.getHospitalId(), item.getItemId())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        String.format("Hospital '%s' has no available stock for '%s'.",
+                                sourceHospital.getName(), item.getName())));
+
+        int totalStock = sourceInventory.getQuantity();
+        int reservedStock = safeInt(supplyRequestRepository.sumReservedBySourceHospitalAndItem(
+                sourceHospital.getHospitalId(), item.getItemId(), RESERVED_STATUSES));
+        int unreservedAvailable = Math.max(0, totalStock - reservedStock);
+
+        if (dto.getQuantity() > unreservedAvailable) {
+            throw new IllegalArgumentException(
+                    String.format(
+                            "Insufficient unreserved stock at '%s' for '%s': requested %d, available %d (%d total, %d reserved by open requests).",
+                            sourceHospital.getName(), item.getName(),
+                            dto.getQuantity(), unreservedAvailable, totalStock, reservedStock));
+        }
+
+        // Enforce outbreak requirement cap across all supplying hospitals when a requirement is configured
+        List<DiseaseRequirement> diseaseReqs = diseaseRequirementRepository
+                .findByDisease_DiseaseId(report.getDisease().getDiseaseId());
+        DiseaseRequirement matchingReq = diseaseReqs.stream()
+                .filter(r -> r.getItem().getItemId().equals(item.getItemId()))
+                .findFirst()
+                .orElse(null);
+
+        if (matchingReq != null) {
+            int requiredQty = matchingReq.calculateSuggestedQuantity(report.getReportedCases());
+            int alreadyAllocated = safeInt(supplyRequestRepository.sumAllocatedByReportAndItem(
+                    report.getReportId(), item.getItemId(), ALLOCATED_STATUSES));
+            int remainingRequired = Math.max(0, requiredQty - alreadyAllocated);
+
+            if (dto.getQuantity() > remainingRequired) {
+                throw new IllegalArgumentException(
+                        String.format(
+                                "Offer quantity %d exceeds remaining required quantity (%d) for '%s' (required: %d, already allocated: %d).",
+                                dto.getQuantity(), remainingRequired, item.getName(), requiredQty, alreadyAllocated));
+            }
+        }
 
         SupplyRequest request = SupplyRequest.builder()
                 .supplyAlert(alert)
@@ -186,9 +244,9 @@ public class SupplyChainService {
         InventoryItem item = request.getItem();
         int qty = request.getRequestedQuantity();
 
-        // ── Check source inventory ─────────────────────────────────────────────
+        // ── Lock and check source inventory ────────────────────────────────────
         HospitalInventory sourceInventory = hospitalInventoryRepository
-                .findByHospitalAndItem(source, item)
+                .findByHospitalAndItemForUpdate(source.getHospitalId(), item.getItemId())
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Hospital '" + source.getName() + "' has no inventory record for item '" + item.getName() + "'."));
 
@@ -245,6 +303,13 @@ public class SupplyChainService {
         }
 
         Dispatch.DispatchStatus oldStatus = dispatch.getStatus();
+
+        if (oldStatus == Dispatch.DispatchStatus.RECEIVED && newStatus != Dispatch.DispatchStatus.RECEIVED) {
+            throw new IllegalArgumentException("Cannot change status of a dispatch that has already been RECEIVED.");
+        }
+        if (oldStatus == Dispatch.DispatchStatus.CANCELLED && newStatus != Dispatch.DispatchStatus.CANCELLED) {
+            throw new IllegalArgumentException("Cannot change status of a CANCELLED dispatch.");
+        }
 
         // ── Set timestamps based on status ─────────────────────────────────────
         switch (newStatus) {
@@ -372,6 +437,10 @@ public class SupplyChainService {
         return outbreakReportRepository.findAll();
     }
 
+    public List<OutbreakReport> getOutbreakReportsForHospital(Integer hospitalId) {
+        return outbreakReportRepository.findByHospital_HospitalIdOrderByCreatedAtDesc(hospitalId);
+    }
+
     public List<OutbreakReport> getActiveOutbreaks() {
         return outbreakReportRepository.findByOutbreakDetectedTrue();
     }
@@ -390,7 +459,7 @@ public class SupplyChainService {
         int qty = dispatch.getQuantity();
 
         HospitalInventory destInventory = hospitalInventoryRepository
-                .findByHospitalAndItem(destination, item)
+                .findByHospitalAndItemForUpdate(destination.getHospitalId(), item.getItemId())
                 .orElseGet(() -> {
                     log.info("[SUPPLY-CHAIN] Creating new inventory record for '{}' at '{}'",
                             item.getName(), destination.getName());
@@ -425,28 +494,44 @@ public class SupplyChainService {
         List<InventoryStockDTO> currentInventory = new ArrayList<>();
 
         for (DiseaseRequirement req : diseaseReqs) {
+            Integer itemId = req.getItem().getItemId();
+            int suggestedQty = req.calculateSuggestedQuantity(report.getReportedCases());
             int available = hospitalInventoryRepository
-                    .findByHospital_HospitalIdAndItem_ItemId(
-                            receivingHospital.getHospitalId(), req.getItem().getItemId())
+                    .findByHospital_HospitalIdAndItem_ItemId(receivingHospital.getHospitalId(), itemId)
                     .map(HospitalInventory::getQuantity)
                     .orElse(0);
 
-            int shortage = Math.max(0, req.getSuggestedQuantity() - available);
+            int reserved = safeInt(supplyRequestRepository.sumReservedBySourceHospitalAndItem(
+                    receivingHospital.getHospitalId(), itemId, RESERVED_STATUSES));
+            int unreservedAvailable = Math.max(0, available - reserved);
+
+            int allocated = safeInt(supplyRequestRepository.sumAllocatedByReportAndItem(
+                    report.getReportId(), itemId, ALLOCATED_STATUSES));
+            int remaining = Math.max(0, suggestedQty - allocated);
+            int shortage = Math.max(0, remaining - unreservedAvailable);
 
             requirements.add(RequirementDTO.builder()
-                    .itemId(req.getItem().getItemId())
+                    .itemId(itemId)
                     .itemName(req.getItem().getName())
                     .unit(req.getItem().getUnit())
-                    .suggestedQuantity(req.getSuggestedQuantity())
+                    .suggestedQuantity(suggestedQty)
                     .availableQuantity(available)
                     .shortageQuantity(shortage)
+                    .allocatedQuantity(allocated)
+                    .remainingQuantity(remaining)
+                    .reservedQuantity(reserved)
+                    .unreservedAvailableQuantity(unreservedAvailable)
+                    .quantityMode(req.getQuantityMode())
+                    .planningNote(req.getPlanningNote())
                     .build());
 
             currentInventory.add(InventoryStockDTO.builder()
-                    .itemId(req.getItem().getItemId())
+                    .itemId(itemId)
                     .itemName(req.getItem().getName())
                     .unit(req.getItem().getUnit())
                     .availableQuantity(available)
+                    .reservedQuantity(reserved)
+                    .unreservedAvailableQuantity(unreservedAvailable)
                     .build());
         }
 
@@ -465,6 +550,10 @@ public class SupplyChainService {
                 .requirements(requirements)
                 .currentInventory(currentInventory)
                 .build();
+    }
+
+    private static int safeInt(Integer value) {
+        return value != null ? value : 0;
     }
 
     private SupplyRequestResponseDTO toRequestResponseDTO(SupplyRequest request) {

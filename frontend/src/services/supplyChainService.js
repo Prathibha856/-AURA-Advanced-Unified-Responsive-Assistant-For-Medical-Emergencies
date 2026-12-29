@@ -147,6 +147,45 @@ export const supplyChainService = {
     return api.get('/supply/outbreaks/active');
   },
 
+  /**
+   * GET /api/supply/outbreaks/my-hospital
+   * Retrieves outbreak reports belonging to the authenticated HOSPITAL_ADMIN's hospital.
+   * @returns {Promise<Array>} List of OutbreakReport entities ordered newest first
+   */
+  getMyHospitalOutbreaks() {
+    return api.get('/supply/outbreaks/my-hospital');
+  },
+
+  /**
+   * GET /api/admin/supply/diseases
+   * Retrieves all existing diseases from sc_diseases.
+   * Accessible by: HOSPITAL_ADMIN, SUPPLY_ADMIN
+   * @returns {Promise<Array>} List of Disease entities
+   */
+  getDiseases() {
+    return api.get('/admin/supply/diseases');
+  },
+
+  /**
+   * GET /api/supply/outbreak/threshold
+   * Retrieves the configured outbreak threshold value.
+   * @returns {Promise<Object>} { threshold: number }
+   */
+  getOutbreakThreshold() {
+    return api.get('/supply/outbreak/threshold');
+  },
+
+  /**
+   * POST /api/supply/outbreak
+   * Submits a disease case report. For HOSPITAL_ADMIN callers, the backend
+   * derives hospitalId strictly from the authenticated user's users.hospital_id.
+   * @param {Object} payload - { diseaseId: number, reportedCases: number }
+   * @returns {Promise<Object>} OutbreakReportResponseDTO
+   */
+  submitOutbreakReport(payload) {
+    return api.post('/supply/outbreak', payload);
+  },
+
   // ── INVENTORY ─────────────────────────────────────────────────────────────
 
   /**

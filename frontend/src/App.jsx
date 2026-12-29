@@ -30,6 +30,7 @@ import PredictionResult from './pages/patient/PredictionResult';
 import MedicalInformation from './pages/patient/MedicalInformation';
 import HospitalDashboard from './pages/hospital/HospitalDashboard';
 import HospitalSOSAlerts from './pages/hospital/HospitalSOSAlerts';
+import DiseaseReports from './pages/hospital/DiseaseReports';
 
 /**
  * PublicLayout: Clean layout without Navbar or persistent widgets for entry & auth flows
@@ -172,6 +173,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={[ROLES.HOSPITAL_ADMIN]}>
                 <AppLayout><HospitalDashboard /></AppLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/hospital/disease-reports"
+            element={
+              <ProtectedRoute allowedRoles={[ROLES.HOSPITAL_ADMIN]}>
+                <AppLayout><DiseaseReports /></AppLayout>
               </ProtectedRoute>
             }
           />

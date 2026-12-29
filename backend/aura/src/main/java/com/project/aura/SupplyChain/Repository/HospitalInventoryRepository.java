@@ -3,7 +3,11 @@ package com.project.aura.SupplyChain.Repository;
 import com.project.aura.Entity.Hospital;
 import com.project.aura.SupplyChain.Entity.HospitalInventory;
 import com.project.aura.SupplyChain.Entity.InventoryItem;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -19,4 +23,10 @@ public interface HospitalInventoryRepository extends JpaRepository<HospitalInven
     Optional<HospitalInventory> findByHospitalAndItem(Hospital hospital, InventoryItem item);
 
     Optional<HospitalInventory> findByHospital_HospitalIdAndItem_ItemId(Integer hospitalId, Integer itemId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT hi FROM HospitalInventory hi WHERE hi.hospital.hospitalId = :hospitalId AND hi.item.itemId = :itemId")
+    Optional<HospitalInventory> findByHospitalAndItemForUpdate(
+            @Param("hospitalId") Integer hospitalId,
+            @Param("itemId") Integer itemId);
 }

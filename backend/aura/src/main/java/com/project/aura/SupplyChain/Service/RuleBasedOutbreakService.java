@@ -103,8 +103,8 @@ public class RuleBasedOutbreakService {
         if (dto.getDiseaseId() == null) {
             throw new IllegalArgumentException("diseaseId is required.");
         }
-        if (dto.getReportedCases() == null || dto.getReportedCases() < 0) {
-            throw new IllegalArgumentException("Reported cases must be a non-negative integer.");
+        if (dto.getReportedCases() == null || dto.getReportedCases() <= 0) {
+            throw new IllegalArgumentException("Reported cases must be a positive whole number.");
         }
 
         Hospital hospital = hospitalRepo.findById(dto.getHospitalId())
@@ -255,10 +255,25 @@ public class RuleBasedOutbreakService {
 
         // ── Create one alert per eligible receiving hospital ─────────────────
         int count = 0;
+        Integer affectedHospitalId = affectedHospital.getHospitalId();
+        Integer diseaseId = report.getDisease().getDiseaseId();
         for (Hospital receivingHospital : receivingHospitals) {
-            if (alreadyAlerted.contains(receivingHospital.getHospitalId())) {
+            Integer receivingHospitalId = receivingHospital.getHospitalId();
+            if (alreadyAlerted.contains(receivingHospitalId)) {
                 log.info("[OUTBREAK-RULE] Alert for hospital '{}' (id={}) already exists for report #{}. Skipping.",
-                        receivingHospital.getName(), receivingHospital.getHospitalId(), report.getReportId());
+                        receivingHospital.getName(), receivingHospitalId, report.getReportId());
+                continue;
+            }
+
+            boolean activeAlertExists = supplyAlertRepository
+                    .existsByReceivingHospital_HospitalIdAndOutbreakReport_Hospital_HospitalIdAndOutbreakReport_Disease_DiseaseIdAndStatus(
+                            receivingHospitalId,
+                            affectedHospitalId,
+                            diseaseId,
+                            SupplyAlert.AlertStatus.PENDING);
+            if (activeAlertExists) {
+                log.info("[OUTBREAK-RULE] Active PENDING alert already exists for receiving hospital '{}' (id={}), affected hospital id={}, disease id={}. Skipping duplicate alert.",
+                        receivingHospital.getName(), receivingHospitalId, affectedHospitalId, diseaseId);
                 continue;
             }
 
@@ -271,11 +286,11 @@ public class RuleBasedOutbreakService {
                 supplyAlertRepository.save(alert);
 
                 log.info("[OUTBREAK-RULE] Alert created for hospital '{}' (id={}) — report #{}.",
-                        receivingHospital.getName(), receivingHospital.getHospitalId(), report.getReportId());
+                        receivingHospital.getName(), receivingHospitalId, report.getReportId());
                 count++;
             } catch (Exception ex) {
                 log.error("[OUTBREAK-RULE] Failed to create alert for hospital '{}' (id={}): {}",
-                        receivingHospital.getName(), receivingHospital.getHospitalId(), ex.getMessage(), ex);
+                        receivingHospital.getName(), receivingHospitalId, ex.getMessage(), ex);
             }
         }
 

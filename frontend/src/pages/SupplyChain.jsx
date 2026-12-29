@@ -411,8 +411,40 @@ function SupplyAdminView({
                 const selectedRequirement =
                   requirements.find(
                     (requirement) => String(requirement.itemId) === String(draft?.itemId),
-                  ) || requirements[0];
+                  ) ||
+                  requirements.find((r) => (r.remainingQuantity ?? r.suggestedQuantity ?? 0) > 0) ||
+                  requirements[0];
                 const actionBusy = busyAction === `alert-${alert.alertId}`;
+                const getDefaultOfferQty = (req) => {
+                  if (!req) return '';
+                  const remaining =
+                    req.remainingQuantity != null ? req.remainingQuantity : (req.suggestedQuantity ?? 0);
+                  const unreserved =
+                    req.unreservedAvailableQuantity != null
+                      ? req.unreservedAvailableQuantity
+                      : (req.availableQuantity ?? 0);
+                  const suggested = Math.min(remaining, unreserved);
+                  return suggested > 0 ? suggested : '';
+                };
+                const selectedRemaining =
+                  selectedRequirement?.remainingQuantity != null
+                    ? selectedRequirement.remainingQuantity
+                    : (selectedRequirement?.suggestedQuantity ?? 0);
+                const selectedUnreserved =
+                  selectedRequirement?.unreservedAvailableQuantity != null
+                    ? selectedRequirement.unreservedAvailableQuantity
+                    : (selectedRequirement?.availableQuantity ?? 0);
+                const selectedMaxOffer = Math.max(0, Math.min(selectedRemaining, selectedUnreserved));
+                const effectiveOfferQty =
+                  draft?.quantity !== undefined && draft?.quantity !== ''
+                    ? draft.quantity
+                    : getDefaultOfferQty(selectedRequirement);
+                const hasUnfulfilledRequirements = requirements.some(
+                  (r) => (r.remainingQuantity ?? r.suggestedQuantity ?? 0) > 0,
+                );
+                const canRespond =
+                  alert.status === 'PENDING' ||
+                  (alert.status === 'RESPONDED' && hasUnfulfilledRequirements);
 
                 return (
                   <article
@@ -427,6 +459,11 @@ function SupplyAdminView({
                             Alert #{alert.alertId}: {alert.diseaseName || 'Disease Outbreak'}
                           </h3>
                           <StatusBadge status={alert.status} />
+                          {alert.reportId != null && (
+                            <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                              Outbreak Report #{alert.reportId}
+                            </span>
+                          )}
                         </div>
                         <div className="mt-2 flex flex-wrap items-center gap-y-1 gap-x-4 text-xs text-slate-600">
                           <span>
@@ -435,7 +472,7 @@ function SupplyAdminView({
                           </span>
                           <span>·</span>
                           <span>
-                            Supplying/Receiving Hospital:{' '}
+                            Supplying Hospital:{' '}
                             <strong className="text-slate-900">{alert.receivingHospitalName || '—'}</strong>
                           </span>
                           <span>·</span>
@@ -453,40 +490,56 @@ function SupplyAdminView({
                     {/* Requirements vs Current Inventory Grid */}
                     <div className="mt-4 grid gap-4 lg:grid-cols-2">
                       <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
-                        <h4 className="mb-2 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
+                        <h4 className="mb-1 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
                           <span>Required items & Suggested quantities</span>
                           <Activity size={14} className="text-rose-500" />
                         </h4>
+                        <p className="mb-2 text-[11px] text-slate-400">
+                          Operational planning suggestions — not clinical prescriptions.
+                        </p>
                         {requirements.length === 0 ? (
-                          <p className="text-xs text-slate-400">No specific items listed for this disease.</p>
+                          <p className="text-xs text-amber-700 font-medium">
+                            Supply requirements have not been configured for {alert.diseaseName || 'this disease'}.
+                          </p>
                         ) : (
                           <ul className="space-y-1.5">
                             {requirements.map((req) => {
                               const stock = (alert.currentInventory || []).find(
                                 (item) => String(item.itemId) === String(req.itemId),
                               );
+                              const allocated = req.allocatedQuantity ?? 0;
+                              const remaining =
+                                req.remainingQuantity != null
+                                  ? req.remainingQuantity
+                                  : Math.max(0, (req.suggestedQuantity || 0) - allocated);
+                              const unreserved =
+                                req.unreservedAvailableQuantity != null
+                                  ? req.unreservedAvailableQuantity
+                                  : (stock?.unreservedAvailableQuantity ?? stock?.availableQuantity ?? 0);
                               return (
                                 <li
                                   key={req.itemId}
-                                  className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-xs font-medium ring-1 ring-slate-200/80"
+                                  className="flex flex-col gap-1 rounded-lg bg-white px-3 py-2 text-xs font-medium ring-1 ring-slate-200/80 sm:flex-row sm:items-center sm:justify-between"
                                 >
                                   <span className="font-semibold text-slate-800">
                                     {req.itemName || `Item #${req.itemId}`}
                                   </span>
-                                  <span className="text-slate-600">
+                                  <span className="text-slate-600 sm:text-right">
                                     Suggested:{' '}
                                     <strong className="text-blue-700">
                                       {req.suggestedQuantity ?? '—'} {req.unit || ''}
                                     </strong>
-                                    {' · '}In Stock:{' '}
-                                    <strong
-                                      className={
-                                        (stock?.availableQuantity || 0) < (req.suggestedQuantity || 0)
-                                          ? 'text-amber-600'
-                                          : 'text-emerald-600'
-                                      }
-                                    >
-                                      {stock?.availableQuantity ?? 0} {stock?.unit || ''}
+                                    {' · '}Allocated:{' '}
+                                    <strong className="text-slate-800">
+                                      {allocated}
+                                    </strong>
+                                    {' · '}Remaining:{' '}
+                                    <strong className={remaining === 0 ? 'text-emerald-600' : 'text-amber-600'}>
+                                      {remaining} {req.unit || ''}
+                                    </strong>
+                                    {' · '}Available:{' '}
+                                    <strong className={unreserved === 0 ? 'text-rose-600' : 'text-emerald-600'}>
+                                      {unreserved}
                                     </strong>
                                   </span>
                                 </li>
@@ -505,24 +558,36 @@ function SupplyAdminView({
                           <p className="text-xs text-slate-400">No inventory record returned for this hospital.</p>
                         ) : (
                           <ul className="space-y-1.5">
-                            {alert.currentInventory.map((stock) => (
-                              <li
-                                key={stock.itemId}
-                                className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-xs font-medium ring-1 ring-slate-200/80"
-                              >
-                                <span className="text-slate-700">{stock.itemName || `Item #${stock.itemId}`}</span>
-                                <span className="font-bold text-slate-900">
-                                  {stock.availableQuantity ?? '—'} {stock.unit || ''}
-                                </span>
-                              </li>
-                            ))}
+                            {alert.currentInventory.map((stock) => {
+                              const reserved = stock.reservedQuantity ?? 0;
+                              const unreserved =
+                                stock.unreservedAvailableQuantity != null
+                                  ? stock.unreservedAvailableQuantity
+                                  : stock.availableQuantity;
+                              return (
+                                <li
+                                  key={stock.itemId}
+                                  className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-xs font-medium ring-1 ring-slate-200/80"
+                                >
+                                  <span className="text-slate-700">{stock.itemName || `Item #${stock.itemId}`}</span>
+                                  <span className="font-bold text-slate-900">
+                                    {stock.availableQuantity ?? '—'} {stock.unit || ''}
+                                    {reserved > 0 && (
+                                      <span className="ml-1.5 text-[11px] font-medium text-amber-600">
+                                        ({reserved} reserved, {unreserved} free)
+                                      </span>
+                                    )}
+                                  </span>
+                                </li>
+                              );
+                            })}
                           </ul>
                         )}
                       </div>
                     </div>
 
-                    {/* Supply Admin Action Form (Only for PENDING alerts) */}
-                    {alert.status === 'PENDING' && (
+                    {/* Supply Admin Action Form (PENDING alerts, or RESPONDED with remaining qty) */}
+                    {canRespond && (
                       <div className="mt-5 border-t border-slate-100 pt-4">
                         <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                           Respond to Outbreak Alert
@@ -541,7 +606,7 @@ function SupplyAdminView({
                                     alert.alertId,
                                     {
                                       itemId: requirement.itemId,
-                                      quantity: requirement.suggestedQuantity ?? '',
+                                      quantity: getDefaultOfferQty(requirement),
                                     },
                                     requirement,
                                   );
@@ -553,7 +618,8 @@ function SupplyAdminView({
                               {requirements.length === 0 && <option value="">No items available</option>}
                               {requirements.map((requirement) => (
                                 <option key={requirement.itemId} value={requirement.itemId}>
-                                  {requirement.itemName} (suggested {requirement.suggestedQuantity ?? '—'}{' '}
+                                  {requirement.itemName} (remaining{' '}
+                                  {requirement.remainingQuantity ?? requirement.suggestedQuantity ?? '—'}{' '}
                                   {requirement.unit || ''})
                                 </option>
                               ))}
@@ -565,15 +631,16 @@ function SupplyAdminView({
                             <input
                               type="number"
                               min="1"
+                              max={selectedMaxOffer > 0 ? selectedMaxOffer : undefined}
                               step="1"
-                              value={draft?.quantity ?? selectedRequirement?.suggestedQuantity ?? ''}
+                              value={effectiveOfferQty}
                               onChange={(event) =>
                                 selectedRequirement &&
                                 updateDraft(alert.alertId, { quantity: event.target.value }, selectedRequirement)
                               }
-                              disabled={!selectedRequirement || actionBusy}
-                              placeholder="Quantity"
-                              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-normal shadow-2xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                              disabled={!selectedRequirement || actionBusy || selectedMaxOffer === 0}
+                              placeholder={selectedMaxOffer === 0 ? 'None available' : 'Quantity'}
+                              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-normal shadow-2xs focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100"
                             />
                           </label>
 
@@ -584,13 +651,14 @@ function SupplyAdminView({
                               onCreateRequest(
                                 alert,
                                 selectedRequirement,
-                                Number(draft?.quantity ?? selectedRequirement.suggestedQuantity),
+                                Number(effectiveOfferQty),
                               )
                             }
                             disabled={
                               !selectedRequirement ||
                               actionBusy ||
-                              Number(draft?.quantity ?? selectedRequirement?.suggestedQuantity) <= 0
+                              selectedMaxOffer === 0 ||
+                              Number(effectiveOfferQty) <= 0
                             }
                             className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4.5 py-2.2 text-xs font-bold text-white shadow-xs hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                           >
@@ -602,14 +670,16 @@ function SupplyAdminView({
                             Create Supply Request
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => onReject(alert)}
-                            disabled={actionBusy}
-                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/60 px-4 py-2.2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                          >
-                            <XCircle size={15} /> Reject Alert
-                          </button>
+                          {alert.status === 'PENDING' && (
+                            <button
+                              type="button"
+                              onClick={() => onReject(alert)}
+                              disabled={actionBusy}
+                              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/60 px-4 py-2.2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                            >
+                              <XCircle size={15} /> Reject Alert
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
@@ -1370,6 +1440,26 @@ function SupplyChain() {
   function createRequest(alert, requirement, quantity) {
     if (!Number.isInteger(quantity) || quantity <= 0) {
       setError('Offer quantity must be a positive whole number.');
+      return;
+    }
+    const unreserved =
+      requirement.unreservedAvailableQuantity != null
+        ? requirement.unreservedAvailableQuantity
+        : (requirement.availableQuantity ?? 0);
+    if (quantity > unreserved) {
+      setError(
+        `Offer quantity (${quantity}) exceeds available unreserved stock (${unreserved} ${requirement.unit || ''}) at ${alert.receivingHospitalName}.`,
+      );
+      return;
+    }
+    const remaining =
+      requirement.remainingQuantity != null
+        ? requirement.remainingQuantity
+        : (requirement.suggestedQuantity ?? quantity);
+    if (quantity > remaining) {
+      setError(
+        `Offer quantity (${quantity}) exceeds the remaining required quantity (${remaining} ${requirement.unit || ''}) for ${requirement.itemName}.`,
+      );
       return;
     }
     return runAction(

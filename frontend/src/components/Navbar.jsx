@@ -17,7 +17,8 @@ import {
   Boxes,
   ClipboardList,
   BarChart3,
-  Bell
+  Bell,
+  FileText
 } from 'lucide-react';
 
 function Navbar() {
@@ -100,6 +101,7 @@ function Navbar() {
     navLinks = [
       { path: '/hospital/dashboard', label: 'Hospital Dashboard', icon: Building2 },
       { path: '/hospital/sos-alerts', label: 'SOS Alerts', icon: Bell },
+      { path: '/hospital/disease-reports', label: 'Disease Reports', icon: FileText },
       { path: '/supply-chain', label: 'Supply Overview', icon: Package },
     ];
   } else if (activeRole === ROLES.SUPPLY_ADMIN) {
