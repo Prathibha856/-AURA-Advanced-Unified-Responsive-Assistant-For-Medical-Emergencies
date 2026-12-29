@@ -80,7 +80,7 @@ MODEL_METADATA = {
         "module": "blood_nutrition",
         "dir": SERVICES / "modules" / "blood_nutrition" / "models",
         "description": "Multi-Class Vitamin & Nutritional Deficiency",
-        "classes": None,
+        "classes": ["Anemia", "Healthy", "Night Blindness", "Rickets / Osteomalacia", "Scurvy"],
     },
     "thyroid": {
         "module": "thyroid_metabolic",
@@ -164,6 +164,246 @@ SIGNATURE_FEATURES = {
 }
 
 _CACHE = {}
+_SYMPTOM_CACHE = None
+
+CLINICAL_GUIDANCE = {
+    "diabetes_pima": {
+        "positive_desc": "Elevated Type 2 Diabetes risk profile driven by fasting/plasma glucose, BMI, insulin resistance, and age indicators.",
+        "negative_desc": "Low statistical risk for Type 2 Diabetes based on the entered metabolic and glucose parameters.",
+        "positive_precautions": [
+            "Schedule a confirmatory HbA1c and fasting blood glucose test with your physician.",
+            "Adopt a low-glycemic, balanced diet limiting refined sugars and simple carbohydrates.",
+            "Aim for at least 150 minutes of moderate aerobic activity per week.",
+            "Monitor blood glucose and blood pressure regularly.",
+        ],
+        "negative_precautions": [
+            "Maintain a balanced whole-food diet and healthy body weight.",
+            "Stay physically active and complete routine annual preventive glucose screenings.",
+        ],
+    },
+    "heart": {
+        "positive_desc": "Elevated cardiovascular risk profile indicating potential coronary or hemodynamic strain based on blood pressure, cholesterol, ECG, and heart rate metrics.",
+        "negative_desc": "Low cardiovascular disease risk profile across the entered blood pressure, lipid, and cardiac metrics.",
+        "positive_precautions": [
+            "Consult a cardiologist or primary physician for formal ECG, lipid panel, and stress evaluation.",
+            "Reduce dietary sodium, saturated fats, and trans fats.",
+            "Monitor blood pressure daily and adhere strictly to any prescribed medications.",
+            "Seek urgent medical care immediately if chest pain, shortness of breath, or radiating arm/jaw discomfort occurs.",
+        ],
+        "negative_precautions": [
+            "Maintain heart-healthy nutrition, regular cardiovascular exercise, and stress management.",
+            "Avoid tobacco exposure and recheck blood pressure and lipids annually.",
+        ],
+    },
+    "liver": {
+        "positive_desc": "Elevated hepatic dysfunction risk profile based on serum bilirubin, liver transaminases (ALT/AST), alkaline phosphatase, and protein/albumin ratios.",
+        "negative_desc": "Low hepatic risk profile across the entered liver function test (LFT) enzymes and protein markers.",
+        "positive_precautions": [
+            "Consult a physician or hepatologist for repeat LFTs, viral hepatitis screening, and liver ultrasound.",
+            "Strictly avoid alcohol and unnecessary hepatotoxic over-the-counter painkillers (e.g., high-dose acetaminophen).",
+            "Maintain hydration and eat a balanced diet avoiding heavy fried or high-fat foods.",
+        ],
+        "negative_precautions": [
+            "Limit alcohol intake, stay hydrated, and maintain a balanced diet.",
+            "Avoid self-medicating with unverified herbal supplements or excess analgesics.",
+        ],
+    },
+    "ckd": {
+        "positive_desc": "Elevated Chronic Kidney Disease (CKD) risk profile derived from blood pressure, urine specific gravity, albuminuria, electrolytes, and hemoglobin markers.",
+        "negative_desc": "Low Chronic Kidney Disease risk profile based on the entered renal, urine, and hematologic parameters.",
+        "positive_precautions": [
+            "Consult a nephrologist or primary physician for serum creatinine, eGFR, and urine albumin-to-creatinine ratio testing.",
+            "Control blood pressure and blood sugar closely to slow renal strain.",
+            "Avoid NSAID painkillers (e.g., ibuprofen, naproxen) unless approved by a doctor.",
+            "Follow clinician guidance on dietary sodium, potassium, and protein intake.",
+        ],
+        "negative_precautions": [
+            "Stay well hydrated and keep blood pressure within healthy target ranges.",
+            "Avoid unnecessary long-term NSAID use and continue periodic renal checkups.",
+        ],
+    },
+    "thyroid": {
+        "Normal": {
+            "description": "Euthyroid (Normal) profile: total thyroxine (TT4) and clinical thyroid indicators fall within expected reference patterns.",
+            "precautions": [
+                "Maintain balanced dietary iodine and selenium intake.",
+                "Recheck thyroid panel (TSH/FT4) if new fatigue, weight changes, or palpitations develop.",
+            ],
+        },
+        "Hypothyroid": {
+            "description": "Hypothyroid risk profile suggesting reduced thyroid hormone output (low TT4 / metabolic slowing).",
+            "precautions": [
+                "Request confirmatory serum TSH and Free T4 testing with an endocrinologist or primary doctor.",
+                "Discuss thyroid hormone replacement therapy (Levothyroxine) if clinically confirmed.",
+                "Monitor fatigue, cold intolerance, and weight changes, and get adequate sleep.",
+            ],
+        },
+        "Hyperthyroid": {
+            "description": "Hyperthyroid risk profile suggesting excessive thyroid hormone activity (elevated TT4 / hypermetabolic state).",
+            "precautions": [
+                "Seek prompt medical evaluation with TSH, Free T4, Free T3, and thyroid antibody testing.",
+                "Avoid excess iodine supplements or stimulants such as high-dose caffeine.",
+                "Seek urgent care if rapid palpitations, severe tremor, or high fever occur.",
+            ],
+        },
+        "Subclinical": {
+            "description": "Subclinical thyroid pattern indicating mild or borderline thyroid dysfunction requiring laboratory confirmation.",
+            "precautions": [
+                "Follow up with a clinician for full TSH, Free T4, and anti-TPO antibody panel.",
+                "Repeat thyroid labs in 6–12 weeks to track progression before starting treatment.",
+            ],
+        },
+    },
+    "vitamin_deficiency": {
+        "Healthy": {
+            "description": "Balanced nutritional profile with low likelihood of severe vitamin or mineral deficiency.",
+            "precautions": [
+                "Continue a varied diet rich in leafy greens, fortified foods, vitamin C, and lean protein.",
+                "Maintain safe sunlight exposure and regular health checkups.",
+            ],
+        },
+        "Anemia": {
+            "description": "Nutritional anemia risk profile linked to low hemoglobin, iron/B12/folate intake, fatigue, or pallor symptoms.",
+            "precautions": [
+                "Get a Complete Blood Count (CBC), serum ferritin, vitamin B12, and folate evaluation.",
+                "Increase dietary iron (spinach, legumes, lean meats) paired with vitamin C for absorption.",
+                "Consult a doctor before starting high-dose iron or B12 supplementation.",
+            ],
+        },
+        "Night Blindness": {
+            "description": "Vitamin A deficiency risk profile associated with reduced vitamin A reserves and visual/night-vision symptoms.",
+            "precautions": [
+                "Consult a physician or ophthalmologist for serum retinol evaluation.",
+                "Include beta-carotene and vitamin A rich foods (carrots, sweet potatoes, dark greens, eggs).",
+                "Avoid unmonitored mega-dose vitamin A supplements without medical supervision.",
+            ],
+        },
+        "Rickets / Osteomalacia": {
+            "description": "Vitamin D / calcium deficiency risk profile associated with bone pain, muscle weakness, and low sun/vitamin D levels.",
+            "precautions": [
+                "Check serum 25-hydroxyvitamin D, calcium, and phosphorus levels with your physician.",
+                "Increase safe midday sun exposure and consume vitamin D/calcium-fortified foods.",
+                "Discuss clinically dosed vitamin D3 supplementation with your doctor.",
+            ],
+        },
+        "Scurvy": {
+            "description": "Vitamin C (ascorbic acid) deficiency risk profile associated with low vitamin C intake and bleeding gums/fatigue.",
+            "precautions": [
+                "Consult a clinician for nutritional assessment and targeted vitamin C supplementation.",
+                "Consume fresh citrus fruits, bell peppers, berries, and tomatoes daily.",
+                "Schedule dental hygiene care if gum bleeding persists.",
+            ],
+        },
+    },
+}
+
+
+def _compute_prediction_summary(disease: str, clf, X) -> Dict[str, Any]:
+    """Compute prediction label, calibrated disease risk %, confidence %, class probabilities, and guidance."""
+    pred = int(clf.predict(X)[0])
+    has_proba = hasattr(clf, "predict_proba")
+    classes = clf.classes_.tolist() if hasattr(clf, "classes_") else [0, 1]
+    meta_classes = MODEL_METADATA[disease].get("classes")
+
+    if has_proba:
+        proba = clf.predict_proba(X)[0]
+        if len(classes) == 2:
+            # UCI ILPD liver dataset uses 1=Liver Patient (Positive), 2=Non-Liver Patient (Negative)
+            if disease == "liver" and 1 in classes and 2 in classes:
+                pos_idx = classes.index(1)
+                risk_pct = round(float(proba[pos_idx]) * 100, 2)
+                label = "Positive" if pred == 1 else "Negative"
+                class_prob_dict = {
+                    "Negative": round(float(proba[classes.index(2)]) * 100, 2),
+                    "Positive": round(float(proba[pos_idx]) * 100, 2),
+                }
+            else:
+                pos_idx = classes.index(1) if 1 in classes else 1
+                neg_idx = 1 - pos_idx
+                risk_pct = round(float(proba[pos_idx]) * 100, 2)
+                label = "Positive" if pred == 1 else "Negative"
+                class_prob_dict = {
+                    "Negative": round(float(proba[neg_idx]) * 100, 2),
+                    "Positive": round(float(proba[pos_idx]) * 100, 2),
+                }
+            confidence_pct = round(float(max(proba)) * 100, 2)
+        else:
+            if meta_classes and 0 <= pred < len(meta_classes):
+                label = meta_classes[pred]
+            else:
+                label = f"Class {pred}"
+            confidence_pct = round(float(max(proba)) * 100, 2)
+            # For multi-class models with a Healthy/Normal baseline class, report total non-healthy risk
+            if disease == "thyroid" and 0 in classes:
+                risk_pct = round((1.0 - float(proba[classes.index(0)])) * 100, 2)
+            elif disease == "vitamin_deficiency" and 1 in classes:
+                risk_pct = round((1.0 - float(proba[classes.index(1)])) * 100, 2)
+            else:
+                risk_pct = confidence_pct
+
+            class_prob_dict = {}
+            for c, p in zip(classes, proba):
+                c_name = meta_classes[c] if (meta_classes and isinstance(c, int) and 0 <= c < len(meta_classes)) else str(c)
+                class_prob_dict[c_name] = round(float(p) * 100, 2)
+    else:
+        risk_pct = 100.0 if pred == 1 else 0.0
+        confidence_pct = 100.0
+        label = "Positive" if pred == 1 else "Negative"
+        class_prob_dict = None
+
+    guidance = CLINICAL_GUIDANCE.get(disease, {})
+    if isinstance(guidance, dict) and label in guidance:
+        description = guidance[label]["description"]
+        precautions = guidance[label]["precautions"]
+    elif "positive_desc" in guidance:
+        is_pos = label == "Positive"
+        description = guidance["positive_desc"] if is_pos else guidance["negative_desc"]
+        precautions = guidance["positive_precautions"] if is_pos else guidance["negative_precautions"]
+    else:
+        description = MODEL_METADATA[disease]["description"]
+        precautions = ["Consult a qualified healthcare professional for clinical confirmation."]
+
+    return {
+        "prediction": label,
+        "class_index": pred,
+        "risk_percentage": risk_pct,
+        "confidence_percentage": confidence_pct,
+        "class_probabilities": class_prob_dict,
+        "description": description,
+        "precautions": precautions,
+    }
+
+
+def get_symptom_model_components():
+    """Lazily load and cache the Symptom-to-Disease ML model, features catalog, and disease metadata."""
+    global _SYMPTOM_CACHE
+    if _SYMPTOM_CACHE is not None:
+        return _SYMPTOM_CACHE
+
+    sym_dir = SERVICES / "modules" / "symptom_disease" / "models"
+    model_file = sym_dir / "symptom_disease_model.pkl"
+    features_file = sym_dir / "symptom_disease_features.json"
+    meta_file = sym_dir / "symptom_disease_metadata.json"
+
+    if not (model_file.exists() and features_file.exists() and meta_file.exists()):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Symptom disease model artifacts are not available on the server.",
+        )
+
+    clf = joblib.load(model_file)
+    with open(features_file, "r", encoding="utf-8") as f:
+        catalog = json.load(f)
+    with open(meta_file, "r", encoding="utf-8") as f:
+        disease_meta = json.load(f)
+
+    _SYMPTOM_CACHE = (clf, catalog, disease_meta)
+    return _SYMPTOM_CACHE
+
+
+class SymptomPredictRequest(BaseModel):
+    symptoms: List[str] = Field(..., min_length=1, description="List of symptom keys or labels")
+    top_k: int = Field(5, ge=1, le=10, description="Number of top differential conditions to return")
 
 
 def _find_feature_value(feat_name: str, norm_map: Dict[str, float]) -> Optional[float]:
@@ -350,35 +590,12 @@ def predict_unified(req: UnifiedPredictRequest):
         if scaler is not None:
             X = scaler.transform(X)
 
-        pred = int(clf.predict(X)[0])
-        has_proba = hasattr(clf, "predict_proba")
-        classes = clf.classes_.tolist() if hasattr(clf, "classes_") else [0, 1]
-
-        if has_proba:
-            proba = clf.predict_proba(X)[0]
-            if len(classes) == 2:
-                risk_pct = round(float(proba[1]) * 100, 2)
-                label = "Positive" if pred == 1 else "Negative"
-            else:
-                risk_pct = round(float(max(proba)) * 100, 2)
-                meta_classes = MODEL_METADATA[disease].get("classes")
-                if meta_classes and 0 <= pred < len(meta_classes):
-                    label = meta_classes[pred]
-                else:
-                    label = f"Class {pred}"
-            class_prob_dict = {str(c): round(float(p) * 100, 2) for c, p in zip(classes, proba)}
-        else:
-            risk_pct = 100.0 if pred == 1 else 0.0
-            label = "Positive" if pred == 1 else "Negative"
-            class_prob_dict = None
+        summary = _compute_prediction_summary(disease, clf, X)
 
         return {
             "disease": disease,
             "model": disease,
-            "prediction": label,
-            "class_index": pred,
-            "risk_percentage": risk_pct,
-            "class_probabilities": class_prob_dict,
+            **summary,
             "disclaimer": "AURA produces statistical clinical risk estimates for triage and decision support. Predictions do NOT constitute a definitive medical diagnosis. Consult a licensed clinician.",
         }
     except Exception as e:
@@ -479,34 +696,11 @@ def analyze_all_diseases(req: UnifiedPredictRequest):
             if scaler is not None:
                 X = scaler.transform(X)
 
-            pred = int(clf.predict(X)[0])
-            has_proba = hasattr(clf, "predict_proba")
-            classes = clf.classes_.tolist() if hasattr(clf, "classes_") else [0, 1]
-
-            if has_proba:
-                proba = clf.predict_proba(X)[0]
-                if len(classes) == 2:
-                    risk_pct = round(float(proba[1]) * 100, 2)
-                    label = "Positive" if pred == 1 else "Negative"
-                else:
-                    risk_pct = round(float(max(proba)) * 100, 2)
-                    meta_classes = meta.get("classes")
-                    if meta_classes and 0 <= pred < len(meta_classes):
-                        label = meta_classes[pred]
-                    else:
-                        label = f"Class {pred}"
-                class_prob_dict = {str(c): round(float(p) * 100, 2) for c, p in zip(classes, proba)}
-            else:
-                risk_pct = 100.0 if pred == 1 else 0.0
-                label = "Positive" if pred == 1 else "Negative"
-                class_prob_dict = None
+            summary = _compute_prediction_summary(disease, clf, X)
 
             results.append({
                 "disease": disease,
-                "prediction": label,
-                "risk_percentage": risk_pct,
-                "class_index": pred,
-                "class_probabilities": class_prob_dict,
+                **summary,
                 "disclaimer": "AURA produces statistical clinical risk estimates for triage and decision support. Predictions do NOT constitute a definitive medical diagnosis. Consult a licensed clinician.",
             })
 
@@ -521,6 +715,83 @@ def analyze_all_diseases(req: UnifiedPredictRequest):
         "status": "success",
         "analyzed_models": len(results),
         "results": results,
+    }
+
+
+@app.get("/symptoms/catalog")
+def get_symptom_catalog():
+    """Return all canonical symptoms supported by the Symptom-to-Disease ML classifier."""
+    _, catalog, disease_meta = get_symptom_model_components()
+    return {
+        "status": "success",
+        "total_symptoms": len(catalog),
+        "total_diseases": len(disease_meta),
+        "symptoms": catalog,
+    }
+
+
+@app.post("/predict/symptoms")
+def predict_from_symptoms(req: SymptomPredictRequest):
+    """Predict likely diseases, probabilities, descriptions, and precautions from selected symptoms."""
+    clf, catalog, disease_meta = get_symptom_model_components()
+
+    feature_keys = [item["key"] for item in catalog]
+    norm_lookup = {}
+    for item in catalog:
+        k = item["key"]
+        lbl = item["label"]
+        norm_lookup[k.lower()] = k
+        norm_lookup[lbl.lower()] = k
+        norm_lookup[k.lower().replace("_", " ").replace("  ", " ").strip()] = k
+
+    matched_keys = []
+    unrecognized = []
+    for raw in req.symptoms:
+        norm = " ".join(str(raw).strip().lower().replace("_", " ").split())
+        raw_low = str(raw).strip().lower()
+        found = norm_lookup.get(raw_low) or norm_lookup.get(norm)
+        if found:
+            if found not in matched_keys:
+                matched_keys.append(found)
+        else:
+            unrecognized.append(raw)
+
+    if not matched_keys:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Please select at least one valid clinical symptom from the catalog.",
+        )
+
+    label_map = {item["key"]: item["label"] for item in catalog}
+    vector = np.array([[1 if k in matched_keys else 0 for k in feature_keys]])
+    proba = clf.predict_proba(vector)[0]
+    classes = [str(c) for c in clf.classes_]
+
+    ranked = sorted(zip(classes, proba), key=lambda pair: pair[1], reverse=True)[: req.top_k]
+    predictions = []
+    for disease_name, prob in ranked:
+        pct = round(float(prob) * 100, 2)
+        risk_level = "High" if pct >= 60 else ("Moderate" if pct >= 25 else "Low")
+        info = disease_meta.get(disease_name, {})
+        predictions.append({
+            "disease": disease_name,
+            "probability": pct,
+            "risk_level": risk_level,
+            "description": info.get("description", ""),
+            "precautions": info.get("precautions", []),
+        })
+
+    return {
+        "status": "success",
+        "model": "symptom_disease",
+        "matched_symptoms": [
+            {"key": k, "label": label_map.get(k, k)} for k in matched_keys
+        ],
+        "unrecognized_symptoms": unrecognized,
+        "symptom_count": len(matched_keys),
+        "top_prediction": predictions[0],
+        "predictions": predictions,
+        "disclaimer": "AURA symptom predictions are statistical ML estimates for triage support only and do not constitute a medical diagnosis. Consult a licensed physician.",
     }
 
 

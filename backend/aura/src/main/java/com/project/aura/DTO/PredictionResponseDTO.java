@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.List;
 import java.util.Map;
 
 @Getter
@@ -24,8 +25,13 @@ public class PredictionResponseDTO {
     @JsonProperty("risk_percentage")
     private Double riskPercentage;
 
+    @JsonProperty("confidence_percentage")
+    private Double confidencePercentage;
+
     @JsonProperty("class_probabilities")
     private Map<String, Double> classProbabilities;
 
+    private String description;
+    private List<String> precautions;
     private String disclaimer;
 }

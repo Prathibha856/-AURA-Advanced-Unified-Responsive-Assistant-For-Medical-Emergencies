@@ -57,6 +57,24 @@ public class PredictionController {
     }
 
     /**
+     * GET /api/predict/symptoms/catalog
+     * Fetch canonical symptom catalog from the FastAPI symptom-disease classifier
+     */
+    @GetMapping("/symptoms/catalog")
+    public ResponseEntity<Map<String, Object>> getSymptomCatalog() {
+        return ResponseEntity.ok(predictionService.getSymptomCatalog());
+    }
+
+    /**
+     * POST /api/predict/symptoms
+     * Symptom-to-Disease ML prediction (forwards to Python FastAPI /predict/symptoms)
+     */
+    @PostMapping("/symptoms")
+    public ResponseEntity<Map<String, Object>> predictSymptoms(@RequestBody Map<String, Object> payload) {
+        return ResponseEntity.ok(predictionService.predictSymptoms(payload));
+    }
+
+    /**
      * GET /api/predict/health
      * Health check endpoint querying the underlying FastAPI prediction microservice
      */

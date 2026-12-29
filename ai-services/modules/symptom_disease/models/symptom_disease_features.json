@@ -1,0 +1,526 @@
+[
+  {
+    "key": "itching",
+    "label": "Itching"
+  },
+  {
+    "key": "skin_rash",
+    "label": "Skin Rash"
+  },
+  {
+    "key": "nodal_skin_eruptions",
+    "label": "Nodal Skin Eruptions"
+  },
+  {
+    "key": "continuous_sneezing",
+    "label": "Continuous Sneezing"
+  },
+  {
+    "key": "shivering",
+    "label": "Shivering"
+  },
+  {
+    "key": "chills",
+    "label": "Chills"
+  },
+  {
+    "key": "joint_pain",
+    "label": "Joint Pain"
+  },
+  {
+    "key": "stomach_pain",
+    "label": "Stomach Pain"
+  },
+  {
+    "key": "acidity",
+    "label": "Acidity"
+  },
+  {
+    "key": "ulcers_on_tongue",
+    "label": "Ulcers On Tongue"
+  },
+  {
+    "key": "muscle_wasting",
+    "label": "Muscle Wasting"
+  },
+  {
+    "key": "vomiting",
+    "label": "Vomiting"
+  },
+  {
+    "key": "burning_micturition",
+    "label": "Burning Micturition"
+  },
+  {
+    "key": "spotting_ urination",
+    "label": "Spotting Urination"
+  },
+  {
+    "key": "fatigue",
+    "label": "Fatigue"
+  },
+  {
+    "key": "weight_gain",
+    "label": "Weight Gain"
+  },
+  {
+    "key": "anxiety",
+    "label": "Anxiety"
+  },
+  {
+    "key": "cold_hands_and_feets",
+    "label": "Cold Hands And Feets"
+  },
+  {
+    "key": "mood_swings",
+    "label": "Mood Swings"
+  },
+  {
+    "key": "weight_loss",
+    "label": "Weight Loss"
+  },
+  {
+    "key": "restlessness",
+    "label": "Restlessness"
+  },
+  {
+    "key": "lethargy",
+    "label": "Lethargy"
+  },
+  {
+    "key": "patches_in_throat",
+    "label": "Patches In Throat"
+  },
+  {
+    "key": "irregular_sugar_level",
+    "label": "Irregular Sugar Level"
+  },
+  {
+    "key": "cough",
+    "label": "Cough"
+  },
+  {
+    "key": "high_fever",
+    "label": "High Fever"
+  },
+  {
+    "key": "sunken_eyes",
+    "label": "Sunken Eyes"
+  },
+  {
+    "key": "breathlessness",
+    "label": "Breathlessness"
+  },
+  {
+    "key": "sweating",
+    "label": "Sweating"
+  },
+  {
+    "key": "dehydration",
+    "label": "Dehydration"
+  },
+  {
+    "key": "indigestion",
+    "label": "Indigestion"
+  },
+  {
+    "key": "headache",
+    "label": "Headache"
+  },
+  {
+    "key": "yellowish_skin",
+    "label": "Yellowish Skin"
+  },
+  {
+    "key": "dark_urine",
+    "label": "Dark Urine"
+  },
+  {
+    "key": "nausea",
+    "label": "Nausea"
+  },
+  {
+    "key": "loss_of_appetite",
+    "label": "Loss Of Appetite"
+  },
+  {
+    "key": "pain_behind_the_eyes",
+    "label": "Pain Behind The Eyes"
+  },
+  {
+    "key": "back_pain",
+    "label": "Back Pain"
+  },
+  {
+    "key": "constipation",
+    "label": "Constipation"
+  },
+  {
+    "key": "abdominal_pain",
+    "label": "Abdominal Pain"
+  },
+  {
+    "key": "diarrhoea",
+    "label": "Diarrhoea"
+  },
+  {
+    "key": "mild_fever",
+    "label": "Mild Fever"
+  },
+  {
+    "key": "yellow_urine",
+    "label": "Yellow Urine"
+  },
+  {
+    "key": "yellowing_of_eyes",
+    "label": "Yellowing Of Eyes"
+  },
+  {
+    "key": "acute_liver_failure",
+    "label": "Acute Liver Failure"
+  },
+  {
+    "key": "fluid_overload",
+    "label": "Fluid Overload"
+  },
+  {
+    "key": "swelling_of_stomach",
+    "label": "Swelling Of Stomach"
+  },
+  {
+    "key": "swelled_lymph_nodes",
+    "label": "Swelled Lymph Nodes"
+  },
+  {
+    "key": "malaise",
+    "label": "Malaise"
+  },
+  {
+    "key": "blurred_and_distorted_vision",
+    "label": "Blurred And Distorted Vision"
+  },
+  {
+    "key": "phlegm",
+    "label": "Phlegm"
+  },
+  {
+    "key": "throat_irritation",
+    "label": "Throat Irritation"
+  },
+  {
+    "key": "redness_of_eyes",
+    "label": "Redness Of Eyes"
+  },
+  {
+    "key": "sinus_pressure",
+    "label": "Sinus Pressure"
+  },
+  {
+    "key": "runny_nose",
+    "label": "Runny Nose"
+  },
+  {
+    "key": "congestion",
+    "label": "Congestion"
+  },
+  {
+    "key": "chest_pain",
+    "label": "Chest Pain"
+  },
+  {
+    "key": "weakness_in_limbs",
+    "label": "Weakness In Limbs"
+  },
+  {
+    "key": "fast_heart_rate",
+    "label": "Fast Heart Rate"
+  },
+  {
+    "key": "pain_during_bowel_movements",
+    "label": "Pain During Bowel Movements"
+  },
+  {
+    "key": "pain_in_anal_region",
+    "label": "Pain In Anal Region"
+  },
+  {
+    "key": "bloody_stool",
+    "label": "Bloody Stool"
+  },
+  {
+    "key": "irritation_in_anus",
+    "label": "Irritation In Anus"
+  },
+  {
+    "key": "neck_pain",
+    "label": "Neck Pain"
+  },
+  {
+    "key": "dizziness",
+    "label": "Dizziness"
+  },
+  {
+    "key": "cramps",
+    "label": "Cramps"
+  },
+  {
+    "key": "bruising",
+    "label": "Bruising"
+  },
+  {
+    "key": "obesity",
+    "label": "Obesity"
+  },
+  {
+    "key": "swollen_legs",
+    "label": "Swollen Legs"
+  },
+  {
+    "key": "swollen_blood_vessels",
+    "label": "Swollen Blood Vessels"
+  },
+  {
+    "key": "puffy_face_and_eyes",
+    "label": "Puffy Face And Eyes"
+  },
+  {
+    "key": "enlarged_thyroid",
+    "label": "Enlarged Thyroid"
+  },
+  {
+    "key": "brittle_nails",
+    "label": "Brittle Nails"
+  },
+  {
+    "key": "swollen_extremeties",
+    "label": "Swollen Extremeties"
+  },
+  {
+    "key": "excessive_hunger",
+    "label": "Excessive Hunger"
+  },
+  {
+    "key": "extra_marital_contacts",
+    "label": "Extra Marital Contacts"
+  },
+  {
+    "key": "drying_and_tingling_lips",
+    "label": "Drying And Tingling Lips"
+  },
+  {
+    "key": "slurred_speech",
+    "label": "Slurred Speech"
+  },
+  {
+    "key": "knee_pain",
+    "label": "Knee Pain"
+  },
+  {
+    "key": "hip_joint_pain",
+    "label": "Hip Joint Pain"
+  },
+  {
+    "key": "muscle_weakness",
+    "label": "Muscle Weakness"
+  },
+  {
+    "key": "stiff_neck",
+    "label": "Stiff Neck"
+  },
+  {
+    "key": "swelling_joints",
+    "label": "Swelling Joints"
+  },
+  {
+    "key": "movement_stiffness",
+    "label": "Movement Stiffness"
+  },
+  {
+    "key": "spinning_movements",
+    "label": "Spinning Movements"
+  },
+  {
+    "key": "loss_of_balance",
+    "label": "Loss Of Balance"
+  },
+  {
+    "key": "unsteadiness",
+    "label": "Unsteadiness"
+  },
+  {
+    "key": "weakness_of_one_body_side",
+    "label": "Weakness Of One Body Side"
+  },
+  {
+    "key": "loss_of_smell",
+    "label": "Loss Of Smell"
+  },
+  {
+    "key": "bladder_discomfort",
+    "label": "Bladder Discomfort"
+  },
+  {
+    "key": "foul_smell_of urine",
+    "label": "Foul Smell Of Urine"
+  },
+  {
+    "key": "continuous_feel_of_urine",
+    "label": "Continuous Feel Of Urine"
+  },
+  {
+    "key": "passage_of_gases",
+    "label": "Passage Of Gases"
+  },
+  {
+    "key": "internal_itching",
+    "label": "Internal Itching"
+  },
+  {
+    "key": "toxic_look_(typhos)",
+    "label": "Toxic Look (Typhos)"
+  },
+  {
+    "key": "depression",
+    "label": "Depression"
+  },
+  {
+    "key": "irritability",
+    "label": "Irritability"
+  },
+  {
+    "key": "muscle_pain",
+    "label": "Muscle Pain"
+  },
+  {
+    "key": "altered_sensorium",
+    "label": "Altered Sensorium"
+  },
+  {
+    "key": "red_spots_over_body",
+    "label": "Red Spots Over Body"
+  },
+  {
+    "key": "belly_pain",
+    "label": "Belly Pain"
+  },
+  {
+    "key": "abnormal_menstruation",
+    "label": "Abnormal Menstruation"
+  },
+  {
+    "key": "dischromic _patches",
+    "label": "Dischromic Patches"
+  },
+  {
+    "key": "watering_from_eyes",
+    "label": "Watering From Eyes"
+  },
+  {
+    "key": "increased_appetite",
+    "label": "Increased Appetite"
+  },
+  {
+    "key": "polyuria",
+    "label": "Polyuria"
+  },
+  {
+    "key": "family_history",
+    "label": "Family History"
+  },
+  {
+    "key": "mucoid_sputum",
+    "label": "Mucoid Sputum"
+  },
+  {
+    "key": "rusty_sputum",
+    "label": "Rusty Sputum"
+  },
+  {
+    "key": "lack_of_concentration",
+    "label": "Lack Of Concentration"
+  },
+  {
+    "key": "visual_disturbances",
+    "label": "Visual Disturbances"
+  },
+  {
+    "key": "receiving_blood_transfusion",
+    "label": "Receiving Blood Transfusion"
+  },
+  {
+    "key": "receiving_unsterile_injections",
+    "label": "Receiving Unsterile Injections"
+  },
+  {
+    "key": "coma",
+    "label": "Coma"
+  },
+  {
+    "key": "stomach_bleeding",
+    "label": "Stomach Bleeding"
+  },
+  {
+    "key": "distention_of_abdomen",
+    "label": "Distention Of Abdomen"
+  },
+  {
+    "key": "history_of_alcohol_consumption",
+    "label": "History Of Alcohol Consumption"
+  },
+  {
+    "key": "blood_in_sputum",
+    "label": "Blood In Sputum"
+  },
+  {
+    "key": "prominent_veins_on_calf",
+    "label": "Prominent Veins On Calf"
+  },
+  {
+    "key": "palpitations",
+    "label": "Palpitations"
+  },
+  {
+    "key": "painful_walking",
+    "label": "Painful Walking"
+  },
+  {
+    "key": "pus_filled_pimples",
+    "label": "Pus Filled Pimples"
+  },
+  {
+    "key": "blackheads",
+    "label": "Blackheads"
+  },
+  {
+    "key": "scurring",
+    "label": "Scurring"
+  },
+  {
+    "key": "skin_peeling",
+    "label": "Skin Peeling"
+  },
+  {
+    "key": "silver_like_dusting",
+    "label": "Silver Like Dusting"
+  },
+  {
+    "key": "small_dents_in_nails",
+    "label": "Small Dents In Nails"
+  },
+  {
+    "key": "inflammatory_nails",
+    "label": "Inflammatory Nails"
+  },
+  {
+    "key": "blister",
+    "label": "Blister"
+  },
+  {
+    "key": "red_sore_around_nose",
+    "label": "Red Sore Around Nose"
+  },
+  {
+    "key": "yellow_crust_ooze",
+    "label": "Yellow Crust Ooze"
+  }
+]

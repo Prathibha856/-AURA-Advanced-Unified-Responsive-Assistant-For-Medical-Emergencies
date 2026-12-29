@@ -165,6 +165,56 @@ public class PredictionService {
     }
 
     @SuppressWarnings("unchecked")
+    public Map<String, Object> getSymptomCatalog() {
+        try {
+            ResponseEntity<Map> response = restTemplate.getForEntity(
+                    pythonPredictUrl + "/symptoms/catalog",
+                    Map.class
+            );
+            return (Map<String, Object>) response.getBody();
+        } catch (HttpStatusCodeException ex) {
+            log.error("FastAPI symptom catalog error {}: {}", ex.getStatusCode(), ex.getResponseBodyAsString());
+            throw new ResponseStatusException(ex.getStatusCode(), "Symptom catalog error: " + ex.getResponseBodyAsString());
+        } catch (ResourceAccessException ex) {
+            log.error("Unable to connect to AI prediction service at {}: {}", pythonPredictUrl, ex.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI prediction service is currently unavailable");
+        } catch (Exception ex) {
+            log.error("Unexpected error fetching symptom catalog: {}", ex.getMessage(), ex);
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error: " + ex.getMessage());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> predictSymptoms(Map<String, Object> payload) {
+        if (payload == null || payload.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Symptom selection payload cannot be empty");
+        }
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
+
+        try {
+            ResponseEntity<Map> response = restTemplate.exchange(
+                    pythonPredictUrl + "/predict/symptoms",
+                    HttpMethod.POST,
+                    entity,
+                    Map.class
+            );
+            return (Map<String, Object>) response.getBody();
+        } catch (HttpStatusCodeException ex) {
+            log.error("FastAPI symptom prediction error {}: {}", ex.getStatusCode(), ex.getResponseBodyAsString());
+            throw new ResponseStatusException(ex.getStatusCode(), "Symptom prediction error: " + ex.getResponseBodyAsString());
+        } catch (ResourceAccessException ex) {
+            log.error("Unable to connect to AI prediction service at {}: {}", pythonPredictUrl, ex.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI prediction service is currently unavailable");
+        } catch (Exception ex) {
+            log.error("Unexpected error during symptom prediction: {}", ex.getMessage(), ex);
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error: " + ex.getMessage());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
     public Map<String, Object> checkHealth() {
         try {
             ResponseEntity<Map> response = restTemplate.getForEntity(

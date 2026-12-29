@@ -1,0 +1,9 @@
+{
+  "model": "symptom_disease",
+  "test_accuracy": 1.0,
+  "test_f1_weighted": 1.0,
+  "n_train": 4920,
+  "n_test": 41,
+  "n_features": 131,
+  "n_classes": 41
+}

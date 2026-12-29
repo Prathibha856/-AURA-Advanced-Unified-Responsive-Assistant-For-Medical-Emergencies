@@ -135,6 +135,24 @@ export const predictionService = {
   },
 
   /**
+   * Fetch canonical symptom catalog for the Symptom-to-Disease ML classifier
+   */
+  async getSymptomCatalog() {
+    return await api.get('/predict/symptoms/catalog');
+  },
+
+  /**
+   * Predict diseases from selected clinical symptoms (React -> Spring Boot -> FastAPI)
+   *
+   * @param {string[]} symptoms - Selected symptom keys or labels
+   * @param {number} topK - Number of ranked conditions to return
+   * @returns {Promise<Object>}
+   */
+  async predictSymptoms(symptoms, topK = 5) {
+    return await api.post('/predict/symptoms', { symptoms, top_k: topK });
+  },
+
+  /**
    * Fetch clinical symptom master list for triage reference
    */
   async getSymptoms() {
