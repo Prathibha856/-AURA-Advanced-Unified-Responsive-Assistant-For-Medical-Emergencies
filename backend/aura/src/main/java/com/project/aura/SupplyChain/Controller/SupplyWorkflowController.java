@@ -1,11 +1,17 @@
 package com.project.aura.SupplyChain.Controller;
 
+import com.project.aura.Entity.Users;
+import com.project.aura.Repository.UserRepo;
 import com.project.aura.SupplyChain.DTO.*;
 import com.project.aura.SupplyChain.Service.SupplyChainService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
 
 import java.util.List;
 
@@ -34,9 +40,11 @@ import java.util.List;
 public class SupplyWorkflowController {
 
     private final SupplyChainService supplyChainService;
+    private final UserRepo userRepo;
 
-    public SupplyWorkflowController(SupplyChainService supplyChainService) {
+    public SupplyWorkflowController(SupplyChainService supplyChainService, UserRepo userRepo) {
         this.supplyChainService = supplyChainService;
+        this.userRepo = userRepo;
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -159,6 +167,55 @@ public class SupplyWorkflowController {
     public ResponseEntity<HospitalInventoryResponseDTO> getHospitalInventory(
             @PathVariable Integer hospitalId) {
         return ResponseEntity.ok(supplyChainService.getInventoryForHospital(hospitalId));
+    }
+
+    /**
+     * POST /api/inventory/add
+     * Adds newly procured stock to the authenticated HOSPITAL_ADMIN's own hospital.
+     * Hospital ID is always derived server-side from users.hospital_id.
+     *
+     * Body: { "itemId": 1, "quantity": 100 }
+     */
+    @PostMapping("/api/inventory/add")
+    @PreAuthorize("hasAuthority('HOSPITAL_ADMIN')")
+    public ResponseEntity<InventoryStockDTO> addHospitalInventory(
+            @RequestBody InventoryAddRequestDTO dto,
+            Authentication authentication) {
+        if (authentication == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required.");
+        }
+        String principal = authentication.getName();
+        Users currentUser = userRepo.findByUsername(principal);
+        if (currentUser == null) {
+            currentUser = userRepo.findByUserEmail(principal)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.UNAUTHORIZED, "Authenticated user not found."));
+        }
+        if (currentUser.getRole() != Users.Role.HOSPITAL_ADMIN) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Only Hospital Admins can add hospital inventory.");
+        }
+        Integer hospitalId = currentUser.getHospitalId();
+        if (hospitalId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Your Hospital Admin account is not associated with any hospital.");
+        }
+
+        BigDecimal rawQty = dto.getQuantity();
+        if (rawQty == null || rawQty.compareTo(BigDecimal.ZERO) <= 0
+                || rawQty.stripTrailingZeros().scale() > 0) {
+            throw new IllegalArgumentException("Quantity received must be a positive whole number.");
+        }
+        int wholeQty;
+        try {
+            wholeQty = rawQty.intValueExact();
+        } catch (ArithmeticException ex) {
+            throw new IllegalArgumentException("Quantity received is too large or not a whole number.");
+        }
+
+        InventoryStockDTO updated = supplyChainService.addHospitalInventory(
+                hospitalId, dto.getItemId(), wholeQty);
+        return ResponseEntity.ok(updated);
     }
 
     /**

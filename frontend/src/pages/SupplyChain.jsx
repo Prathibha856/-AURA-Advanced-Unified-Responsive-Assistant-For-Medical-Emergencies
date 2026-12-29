@@ -18,12 +18,15 @@ import {
   Layers,
   LoaderCircle,
   Package,
+  Plus,
   Radio,
   RefreshCw,
+  Search,
   Send,
   ShieldAlert,
   ShieldCheck,
   Truck,
+  X,
   XCircle,
 } from 'lucide-react';
 import { ROLES } from '../config/roles';
@@ -209,7 +212,7 @@ function SupplyAdminView({
     return data.alerts;
   }, [alertFilter, data.alerts, pendingAlerts]);
 
-  // Load inventory when hospital inspector selection changes
+  // Load live inventory when hospital inspector selection changes or parent refreshes
   useEffect(() => {
     if (!selectedHospitalForInventory) {
       setInspectorInventory(null);
@@ -238,7 +241,7 @@ function SupplyAdminView({
     return () => {
       active = false;
     };
-  }, [selectedHospitalForInventory]);
+  }, [selectedHospitalForInventory, data]);
 
   function updateDraft(alertId, changes, requirement) {
     setOfferDrafts((drafts) => {
@@ -933,16 +936,28 @@ function SupplyAdminView({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {inspectorInventory.inventory.map((item) => (
-                          <tr key={item.itemId} className="hover:bg-slate-50/60">
-                            <td className="px-4 py-2.5 font-semibold text-slate-800">
-                              {item.itemName || `Item #${item.itemId}`}
-                            </td>
-                            <td className="px-4 py-2.5 text-right font-extrabold text-slate-900">
-                              {item.availableQuantity ?? '—'} {item.unit || ''}
-                            </td>
-                          </tr>
-                        ))}
+                        {inspectorInventory.inventory.map((item) => {
+                          const reserved = item.reservedQuantity ?? 0;
+                          const unreserved =
+                            item.unreservedAvailableQuantity != null
+                              ? item.unreservedAvailableQuantity
+                              : item.availableQuantity;
+                          return (
+                            <tr key={item.itemId} className="hover:bg-slate-50/60">
+                              <td className="px-4 py-2.5 font-semibold text-slate-800">
+                                {item.itemName || `Item #${item.itemId}`}
+                              </td>
+                              <td className="px-4 py-2.5 text-right font-extrabold text-slate-900">
+                                {item.availableQuantity ?? '—'} {item.unit || ''}
+                                {reserved > 0 && (
+                                  <span className="ml-1.5 text-[11px] font-medium text-amber-600">
+                                    ({reserved} reserved, {unreserved} free)
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -957,9 +972,313 @@ function SupplyAdminView({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// ADD INVENTORY MODAL (Hospital Admin — procured stock)
+// ─────────────────────────────────────────────────────────────────────────────
+function AddInventoryModal({ isOpen, onClose, currentInventory, onSubmit }) {
+  const [catalogue, setCatalogue] = useState([]);
+  const [catalogueLoading, setCatalogueLoading] = useState(false);
+  const [catalogueError, setCatalogueError] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedItemId, setSelectedItemId] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let active = true;
+    setCatalogueLoading(true);
+    setCatalogueError('');
+    setFormError('');
+    setSearchTerm('');
+    setSelectedItemId('');
+    setQuantity('');
+
+    supplyChainService
+      .getInventoryCatalogue()
+      .then((res) => {
+        if (!active) return;
+        const items = Array.isArray(unwrap(res)) ? unwrap(res) : [];
+        items.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        setCatalogue(items);
+      })
+      .catch((err) => {
+        if (active) {
+          setCatalogue([]);
+          setCatalogueError(err.message || 'Could not load the medical inventory catalogue.');
+        }
+      })
+      .finally(() => {
+        if (active) setCatalogueLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return catalogue;
+    return catalogue.filter(
+      (item) =>
+        (item.name || '').toLowerCase().includes(q) ||
+        (item.unit || '').toLowerCase().includes(q),
+    );
+  }, [catalogue, searchTerm]);
+
+  const selectedItem = useMemo(
+    () => catalogue.find((item) => String(item.itemId) === String(selectedItemId)) || null,
+    [catalogue, selectedItemId],
+  );
+
+  const existingRecord = useMemo(() => {
+    if (!selectedItem) return null;
+    return (
+      (currentInventory || []).find(
+        (entry) => String(entry.itemId) === String(selectedItem.itemId),
+      ) || null
+    );
+  }, [currentInventory, selectedItem]);
+
+  if (!isOpen) return null;
+
+  const trimmedQty = String(quantity).trim();
+  const isWholePositive = /^\d+$/.test(trimmedQty) && Number(trimmedQty) > 0;
+  const parsedQty = isWholePositive ? Number(trimmedQty) : null;
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setFormError('');
+
+    if (!selectedItem) {
+      setFormError('Please select an inventory item from the catalogue.');
+      return;
+    }
+
+    if (!/^\d+$/.test(trimmedQty)) {
+      setFormError('Quantity received must be a positive whole number (no decimals or negatives).');
+      return;
+    }
+
+    const qty = Number(trimmedQty);
+    if (!Number.isSafeInteger(qty) || qty <= 0) {
+      setFormError('Quantity received must be greater than 0.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await onSubmit(selectedItem, qty);
+      setSearchTerm('');
+      setSelectedItemId('');
+      setQuantity('');
+      onClose();
+    } catch (err) {
+      setFormError(err.message || 'Failed to add inventory stock.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="add-inventory-title"
+    >
+      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+        {/* Modal Header */}
+        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+              <Plus size={18} />
+            </div>
+            <div>
+              <h3 id="add-inventory-title" className="text-base font-extrabold text-slate-900">
+                Add Inventory
+              </h3>
+              <p className="text-xs text-slate-500">
+                Record newly procured stock for your hospital
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
+            aria-label="Close modal"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Modal Body */}
+        <form onSubmit={handleSubmit} className="space-y-4 px-6 py-5 text-xs">
+          {(formError || catalogueError) && (
+            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 font-medium text-rose-700">
+              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-rose-600" />
+              <span>{formError || catalogueError}</span>
+            </div>
+          )}
+
+          {/* Field 1: Searchable Catalogue Item Selector */}
+          <div className="space-y-2">
+            <label htmlFor="inventory-item-search" className="block font-bold text-slate-700">
+              Select Inventory Item *
+            </label>
+            <div className="relative">
+              <Search
+                size={14}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                id="inventory-item-search"
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search catalogue by item name or unit..."
+                disabled={catalogueLoading || submitting}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-xs font-medium text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+              />
+            </div>
+
+            <select
+              id="inventory-item-select"
+              value={selectedItemId}
+              onChange={(e) => setSelectedItemId(e.target.value)}
+              disabled={catalogueLoading || filteredItems.length === 0 || submitting}
+              required
+              size={Math.min(Math.max(filteredItems.length, 1), 6)}
+              className="w-full rounded-xl border border-slate-200 bg-white p-1.5 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            >
+              {catalogueLoading ? (
+                <option value="" disabled>
+                  Loading catalogue items...
+                </option>
+              ) : filteredItems.length === 0 ? (
+                <option value="" disabled>
+                  No matching items found
+                </option>
+              ) : (
+                filteredItems.map((item) => (
+                  <option
+                    key={item.itemId}
+                    value={item.itemId}
+                    className="rounded-lg px-2.5 py-1.5"
+                  >
+                    {item.name} ({item.unit})
+                  </option>
+                ))
+              )}
+            </select>
+            <p className="text-[11px] text-slate-400">
+              Showing {filteredItems.length} of {catalogue.length} catalogue items
+            </p>
+          </div>
+
+          {/* Field 3: Current Stock Info */}
+          {selectedItem && (
+            <div
+              className={`rounded-xl border p-3 text-xs ${
+                existingRecord
+                  ? 'border-blue-200 bg-blue-50/70 text-blue-900'
+                  : 'border-amber-200 bg-amber-50/70 text-amber-900'
+              }`}
+            >
+              <p className="font-bold">{selectedItem.name}</p>
+              {existingRecord ? (
+                <p className="mt-0.5 font-medium">
+                  Current stock:{' '}
+                  <strong>
+                    {existingRecord.availableQuantity} {selectedItem.unit}
+                  </strong>
+                  {parsedQty != null && (
+                    <>
+                      {' '}
+                      → New total:{' '}
+                      <strong>
+                        {existingRecord.availableQuantity + parsedQty} {selectedItem.unit}
+                      </strong>
+                    </>
+                  )}
+                </p>
+              ) : (
+                <p className="mt-0.5 font-medium">
+                  Not currently present in your hospital&apos;s inventory. A new stock record will be created.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Field 2: Quantity Received */}
+          <div className="space-y-1.5">
+            <label htmlFor="inventory-quantity-input" className="block font-bold text-slate-700">
+              Quantity Received *
+            </label>
+            <div className="flex items-center gap-2.5">
+              <input
+                id="inventory-quantity-input"
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                placeholder="Enter positive whole number"
+                required
+                disabled={submitting}
+                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-60"
+              />
+              <span className="min-w-20 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2.5 text-center text-xs font-bold text-slate-600">
+                {selectedItem?.unit || 'units'}
+              </span>
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={submitting}
+              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || catalogueLoading || !selectedItem}
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {submitting ? (
+                <>
+                  <LoaderCircle size={14} className="animate-spin" />
+                  <span>Adding...</span>
+                </>
+              ) : (
+                <>
+                  <Plus size={14} />
+                  <span>Add Inventory</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // HOSPITAL ADMIN VIEW
 // ─────────────────────────────────────────────────────────────────────────────
-function HospitalAdminView({ data, busyAction, onReceive }) {
+function HospitalAdminView({ data, busyAction, onReceive, onAddInventory }) {
+  const [addModalOpen, setAddModalOpen] = useState(false);
+
   return (
     <div className="space-y-8">
       {/* HOSPITAL PROFILE BANNER */}
@@ -1172,12 +1491,23 @@ function HospitalAdminView({ data, busyAction, onReceive }) {
 
       {/* ── HOSPITAL INVENTORY ────────────────────────────────────────────── */}
       <section className="space-y-4">
-        <SectionHeading
-          icon={Boxes}
-          title="Hospital Inventory"
-          count={data.inventory.length}
-          subtitle="Real-time pharmaceutical and equipment stock levels updated automatically on receipt"
-        />
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <SectionHeading
+            icon={Boxes}
+            title="Hospital Inventory"
+            count={data.inventory.length}
+            subtitle="Real-time pharmaceutical and equipment stock levels updated automatically on receipt"
+          />
+
+          <button
+            type="button"
+            onClick={() => setAddModalOpen(true)}
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-blue-700 cursor-pointer"
+          >
+            <Plus size={15} />
+            <span>Add Inventory</span>
+          </button>
+        </div>
 
         {data.inventory.length === 0 ? (
           <EmptyState icon={Boxes} title="Inventory Empty">
@@ -1208,6 +1538,13 @@ function HospitalAdminView({ data, busyAction, onReceive }) {
           </div>
         )}
       </section>
+
+      <AddInventoryModal
+        isOpen={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        currentInventory={data.inventory}
+        onSubmit={onAddInventory}
+      />
     </div>
   );
 }
@@ -1508,6 +1845,21 @@ function SupplyChain() {
     );
   }
 
+  // Hospital Admin action: Add newly procured stock to own hospital inventory
+  async function addHospitalInventory(item, quantity) {
+    const response = unwrap(
+      await supplyChainService.addHospitalInventory({
+        itemId: item.itemId,
+        quantity,
+      }),
+    );
+    await refresh();
+    setError('');
+    setNotice(
+      `Added ${quantity} ${response.unit || item.unit || ''} of ${response.itemName || item.name}. New total: ${response.availableQuantity} ${response.unit || item.unit || ''}.`,
+    );
+  }
+
   return (
     <div className="space-y-6 pb-16">
       {/* HEADER SECTION */}
@@ -1600,7 +1952,12 @@ function SupplyChain() {
           onUpdateStatus={updateDispatchStatus}
         />
       ) : role === ROLES.HOSPITAL_ADMIN ? (
-        <HospitalAdminView data={data} busyAction={busyAction} onReceive={receiveDispatch} />
+        <HospitalAdminView
+          data={data}
+          busyAction={busyAction}
+          onReceive={receiveDispatch}
+          onAddInventory={addHospitalInventory}
+        />
       ) : null}
     </div>
   );

@@ -197,6 +197,27 @@ export const supplyChainService = {
   getHospitalInventory(hospitalId) {
     return api.get(`/inventory/hospital/${hospitalId}`);
   },
+
+  /**
+   * GET /api/admin/supply/items
+   * Retrieves the global medical inventory catalogue (sc_inventory_items).
+   * Accessible by: HOSPITAL_ADMIN, SUPPLY_ADMIN
+   * @returns {Promise<Array>} List of InventoryItem entities
+   */
+  getInventoryCatalogue() {
+    return api.get('/admin/supply/items');
+  },
+
+  /**
+   * POST /api/inventory/add
+   * Adds newly procured stock to the authenticated HOSPITAL_ADMIN's own hospital.
+   * Hospital ID is always derived server-side from users.hospital_id.
+   * @param {Object} payload - { itemId: number, quantity: number }
+   * @returns {Promise<Object>} InventoryStockDTO
+   */
+  addHospitalInventory(payload) {
+    return api.post('/inventory/add', payload);
+  },
 };
 
 export default supplyChainService;

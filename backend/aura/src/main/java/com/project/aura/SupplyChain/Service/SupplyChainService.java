@@ -358,12 +358,21 @@ public class SupplyChainService {
         List<HospitalInventory> inventoryList = hospitalInventoryRepository.findByHospital(hospital);
 
         List<InventoryStockDTO> stocks = inventoryList.stream()
-                .map(inv -> InventoryStockDTO.builder()
-                        .itemId(inv.getItem().getItemId())
-                        .itemName(inv.getItem().getName())
-                        .unit(inv.getItem().getUnit())
-                        .availableQuantity(inv.getQuantity())
-                        .build())
+                .sorted(java.util.Comparator.comparing(inv -> inv.getItem().getName(), String.CASE_INSENSITIVE_ORDER))
+                .map(inv -> {
+                    int total = inv.getQuantity();
+                    int reserved = safeInt(supplyRequestRepository.sumReservedBySourceHospitalAndItem(
+                            hospitalId, inv.getItem().getItemId(), RESERVED_STATUSES));
+                    int unreserved = Math.max(0, total - reserved);
+                    return InventoryStockDTO.builder()
+                            .itemId(inv.getItem().getItemId())
+                            .itemName(inv.getItem().getName())
+                            .unit(inv.getItem().getUnit())
+                            .availableQuantity(total)
+                            .reservedQuantity(reserved)
+                            .unreservedAvailableQuantity(unreserved)
+                            .build();
+                })
                 .collect(Collectors.toList());
 
         return HospitalInventoryResponseDTO.builder()
@@ -371,6 +380,54 @@ public class SupplyChainService {
                 .hospitalName(hospital.getName())
                 .inventory(stocks)
                 .retrievedAt(LocalDateTime.now())
+                .build();
+    }
+
+    /**
+     * Atomically adds newly procured stock to the specified hospital's inventory.
+     * Existing (hospital_id, item_id) rows are incremented; missing rows are inserted.
+     * Never modifies the global sc_inventory_items catalogue or another hospital's stock.
+     */
+    @Transactional
+    public InventoryStockDTO addHospitalInventory(Integer hospitalId, Integer itemId, Integer quantityToAdd) {
+        if (hospitalId == null) {
+            throw new IllegalArgumentException("Hospital ID is required.");
+        }
+        if (itemId == null) {
+            throw new IllegalArgumentException("Please select a valid inventory item.");
+        }
+        if (quantityToAdd == null || quantityToAdd <= 0) {
+            throw new IllegalArgumentException("Quantity received must be a positive whole number.");
+        }
+
+        if (!hospitalRepo.existsById(hospitalId)) {
+            throw new ResourceNotFoundException("Hospital not found: " + hospitalId);
+        }
+
+        InventoryItem item = inventoryItemRepository.findById(itemId)
+                .orElseThrow(() -> new ResourceNotFoundException("Inventory item not found: " + itemId));
+
+        hospitalInventoryRepository.upsertAddQuantity(hospitalId, itemId, quantityToAdd);
+
+        HospitalInventory updated = hospitalInventoryRepository
+                .findByHospital_HospitalIdAndItem_ItemId(hospitalId, itemId)
+                .orElseThrow(() -> new IllegalStateException("Failed to retrieve updated inventory record."));
+
+        int total = updated.getQuantity();
+        int reserved = safeInt(supplyRequestRepository.sumReservedBySourceHospitalAndItem(
+                hospitalId, itemId, RESERVED_STATUSES));
+        int unreserved = Math.max(0, total - reserved);
+
+        log.info("[SUPPLY-CHAIN] Procured stock added: hospitalId={}, item='{}' (+{}) → new total={}",
+                hospitalId, item.getName(), quantityToAdd, total);
+
+        return InventoryStockDTO.builder()
+                .itemId(item.getItemId())
+                .itemName(item.getName())
+                .unit(item.getUnit())
+                .availableQuantity(total)
+                .reservedQuantity(reserved)
+                .unreservedAvailableQuantity(unreserved)
                 .build();
     }
 
